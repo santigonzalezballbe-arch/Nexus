@@ -24,8 +24,10 @@
     "security": {
       "csp": {
         "default-src": "'self'",
-        "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' data: blob:",
+        "style-src": "'self' 'unsafe-inline' nxsite: http://nxsite.localhost",
+        "img-src": "'self' data: blob: nxsite: http://nxsite.localhost",
+        "font-src": "'self' data: nxsite: http://nxsite.localhost",
+        "media-src": "'self' data: nxsite: http://nxsite.localhost",
         "connect-src": "ipc: http://ipc.localhost"
       },
       "dangerousDisableAssetCspModification": ["style-src"]

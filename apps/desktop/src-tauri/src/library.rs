@@ -30,7 +30,7 @@ impl ItemKind {
             "nxdoc" | "txt" | "md" | "rtf" | "doc" | "docx" | "odt" | "pdf" => Self::Document,
             "nxsheet" | "csv" | "tsv" | "xls" | "xlsx" | "ods" => Self::Sheet,
             "nxslides" | "ppt" | "pptx" | "odp" => Self::Slides,
-            "html" | "htm" => Self::Site,
+            "html" | "htm" | "css" => Self::Site,
             _ => Self::Other,
         }
     }
@@ -39,7 +39,13 @@ impl ItemKind {
 /// Whether the app edits this file itself. Everything else opens in the system's default app.
 pub fn is_native(path: &Path) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
-    ["nxdoc", "nxsheet", "nxslides"].contains(&ext)
+    ["nxdoc", "nxsheet", "nxslides"].contains(&ext) || is_site_file(path)
+}
+
+/// Web pages and style sheets, which Nexus Sites edits.
+pub fn is_site_file(path: &Path) -> bool {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    ["html", "htm", "css"].iter().any(|e| ext.eq_ignore_ascii_case(e))
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -48,28 +54,93 @@ pub enum NewItemKind {
     Document,
     Sheet,
     Slides,
+    /// A folder with a first page and its style sheet.
+    Site,
     Folder,
 }
 
-/// Creates an empty item in `dir` and returns its path. Never overwrites an existing one.
+/// Creates an empty item in `dir` and returns its path, or that of the first page of a site.
+/// Never overwrites an existing one.
 pub fn create_item(dir: &Path, kind: NewItemKind, name: &str) -> Result<PathBuf, Error> {
     let name = valid_name(name)?;
     let path = dir.join(match kind {
         NewItemKind::Document => with_extension(name, ".nxdoc"),
         NewItemKind::Sheet => with_extension(name, ".nxsheet"),
         NewItemKind::Slides => with_extension(name, ".nxslides"),
-        NewItemKind::Folder => name.to_owned(),
+        NewItemKind::Folder | NewItemKind::Site => name.to_owned(),
     });
     fs::create_dir_all(dir)?;
     match kind {
-        NewItemKind::Folder => fs::create_dir(&path),
+        NewItemKind::Folder | NewItemKind::Site => fs::create_dir(&path),
         _ => File::create_new(&path).map(drop),
     }
     .map_err(|e| match e.kind() {
         ErrorKind::AlreadyExists => Error::AlreadyExists,
         _ => e.into(),
     })?;
+    if let NewItemKind::Site = kind {
+        let title = name.replace('&', "&amp;").replace('<', "&lt;");
+        fs::write(path.join("estilos.css"), include_str!("../templates/site/estilos.css"))?;
+        let index = path.join("index.html");
+        fs::write(&index, include_str!("../templates/site/index.html").replace("{{title}}", &title))?;
+        return Ok(index);
+    }
     Ok(path)
+}
+
+/// Turns a name into one that works in web addresses: "Mi página" becomes "mi-pagina".
+fn slug(name: &str) -> String {
+    let name = name.to_lowercase();
+    let plain = name.chars().map(|c| match c {
+        'á' | 'à' | 'ä' | 'â' => 'a',
+        'é' | 'è' | 'ë' | 'ê' => 'e',
+        'í' | 'ì' | 'ï' | 'î' => 'i',
+        'ó' | 'ò' | 'ö' | 'ô' => 'o',
+        'ú' | 'ù' | 'ü' | 'û' => 'u',
+        'ñ' => 'n',
+        'ç' => 'c',
+        c if c.is_ascii_alphanumeric() => c,
+        _ => '-',
+    });
+    let plain: String = plain.collect();
+    let words: Vec<_> = plain.split('-').filter(|w| !w.is_empty()).collect();
+    if words.is_empty() { "archivo".into() } else { words.join("-") }
+}
+
+/// Creates a web page. Never overwrites an existing one.
+pub fn create_page(dir: &Path, name: &str, content: &str) -> Result<PathBuf, Error> {
+    let name = name.trim();
+    let path = dir.join(format!("{}.html", slug(name.strip_suffix(".html").unwrap_or(name))));
+    match File::create_new(&path) {
+        Ok(mut file) => file.write_all(content.as_bytes())?,
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => return Err(Error::AlreadyExists),
+        Err(e) => return Err(e.into()),
+    }
+    Ok(path)
+}
+
+/// Saves a file in `dir` with a name for the web, numbered if it is taken. Returns the name.
+pub fn add_file(dir: &Path, name: &str, content: &[u8]) -> Result<String, Error> {
+    let (stem, ext) = name.rsplit_once('.').unwrap_or((name, "png"));
+    let (stem, ext) = (slug(stem), slug(ext));
+    fs::create_dir_all(dir)?;
+    for n in 1..1000 {
+        let name = if n == 1 { format!("{stem}.{ext}") } else { format!("{stem}-{n}.{ext}") };
+        let path = dir.join(&name);
+        match File::create_new(&path) {
+            Ok(mut file) => {
+                file.write_all(content)?;
+                return Ok(name);
+            }
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+                if fs::read(&path).is_ok_and(|same| same == content) {
+                    return Ok(name);
+                }
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(Error::AlreadyExists)
 }
 
 /// Like `create_item`, but adds a number to the name if it is taken.

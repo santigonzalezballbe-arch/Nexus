@@ -6,6 +6,7 @@ const editors: Partial<Record<ItemKind, string>> = {
   document: "/writer",
   sheet: "/sheets",
   slides: "/slides",
+  site: "/sites",
 };
 
 /** Opens a file in its Nexus app, or in the system's default app if there is none. */

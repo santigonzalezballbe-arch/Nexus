@@ -175,6 +175,19 @@ export async function launch({ env = {} } = {}) {
       ];
       return call("POST", "/actions", { actions: [{ type: "key", id: "keyboard", actions }] });
     },
+    /** Works inside an iframe until the function ends. */
+    async inFrame(css, work) {
+      await app.until((css) => {
+        const page = document.querySelector(css)?.contentDocument;
+        return page?.readyState === "complete" && page.body?.childElementCount > 0;
+      }, css);
+      await call("POST", "/frame", { id: { [ELEMENT]: await app.see(css) } });
+      try {
+        return await work();
+      } finally {
+        await call("POST", "/frame", { id: null });
+      }
+    },
     async screenshot(path) {
       writeFileSync(path, Buffer.from(await call("GET", "/screenshot"), "base64"));
     },

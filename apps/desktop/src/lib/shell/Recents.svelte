@@ -4,7 +4,7 @@
   import X from "@lucide/svelte/icons/x";
   import Menu from "$lib/design-system/Menu.svelte";
   import Tabs from "$lib/design-system/Tabs.svelte";
-  import type { ItemKind, RecentItem } from "$lib/ipc";
+  import { displayName, type ItemKind, type RecentItem } from "$lib/ipc";
   import { kinds } from "$lib/kinds";
   import { timeAgo } from "$lib/time";
 
@@ -23,6 +23,7 @@
     { value: "document", label: "Documentos" },
     { value: "sheet", label: "Hojas" },
     { value: "slides", label: "Presentaciones" },
+    { value: "site", label: "Webs" },
     { value: "folder", label: "Carpetas" },
   ];
   let filter = $state<"all" | ItemKind>("all");
@@ -45,14 +46,14 @@
           <li class={{ missing: !item.exists }}>
             <button class="open" disabled={!item.exists} onclick={() => onopen(item)}>
               <span class="icon" style:color title={label}><Icon size={18} strokeWidth={1.75} /></span>
-              <span class="name">{item.name}</span>
+              <span class="name">{displayName(item)}</span>
               <span class="location" title={item.location}>
                 {item.exists ? item.location : "Ya no está en su carpeta"}
               </span>
               <time datetime={new Date(item.usedAt).toISOString()}>{timeAgo(item.usedAt)}</time>
             </button>
             <Menu
-              label="Acciones de {item.name}"
+              label="Acciones de {displayName(item)}"
               items={[
                 { label: "Abrir", icon: ExternalLink, onselect: () => onopen(item), disabled: !item.exists },
                 { label: "Mostrar en su carpeta", icon: FolderOpen, onselect: () => onreveal(item), disabled: !item.exists },

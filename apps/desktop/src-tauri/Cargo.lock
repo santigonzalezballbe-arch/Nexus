@@ -2242,6 +2242,7 @@ dependencies = [
  "chrono",
  "nexus-core",
  "notify",
+ "percent-encoding",
  "rusqlite",
  "rust_xlsxwriter",
  "serde",

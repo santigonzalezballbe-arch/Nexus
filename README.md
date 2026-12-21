@@ -8,7 +8,7 @@ An offline-first desktop office suite: Writer, Sheets, Slides, Files, Calendar a
 
 ## Status
 
-Milestones 1 to 8 are done. The app opens on a dashboard with quick create and recent items. Files manages `Documents/Nexus Office` and any folder you add. Settings has the theme and backup and restore of `nexus.db`. Writer edits `.nxdoc` files (JSON) with autosave, imports `.docx`, `.html`, `.txt` and `.md`, and exports PDF and HTML. Sheets edits `.nxsheet` files (JSON) with formulas (Spanish or English names), charts, filters and several sheets, imports `.xlsx`, `.ods` and `.csv`, and exports `.xlsx`. Slides edits `.nxslides` files (JSON) with layouts, themes, shapes, images and speaker notes, presents full screen, and exports PDF and `.pptx`. Calendar keeps events, repetitions, reminders and tasks in `nexus.db`, with month, week and day views; reminders need the app to be open.
+Milestones 1 to 9 are done. The app opens on a dashboard with quick create and recent items. Files manages `Documents/Nexus Office` and any folder you add. Settings has the theme and backup and restore of `nexus.db`. Writer edits `.nxdoc` files (JSON) with autosave, imports `.docx`, `.html`, `.txt` and `.md`, and exports PDF and HTML. Sheets edits `.nxsheet` files (JSON) with formulas (Spanish or English names), charts, filters and several sheets, imports `.xlsx`, `.ods` and `.csv`, and exports `.xlsx`. Slides edits `.nxslides` files (JSON) with layouts, themes, shapes, images and speaker notes, presents full screen, and exports PDF and `.pptx`. Calendar keeps events, repetitions, reminders and tasks in `nexus.db`, with month, week and day views; reminders need the app to be open. Sites edits folders with `.html` and `.css` files, by clicking on the page or in the code, and never runs the scripts of a page.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -21,8 +21,8 @@ Milestones 1 to 8 are done. The app opens on a dashboard with quick create and r
 | 6 | Nexus Sheets (formula engine in Rust) | Done |
 | 7 | Nexus Slides | Done |
 | 8 | Nexus Calendar | Done |
-| 9 | Nexus Sites | Next |
-| 10 | Circle-to-edit with AI | |
+| 9 | Nexus Sites | Done |
+| 10 | Circle-to-edit with AI | Next |
 
 ## Layout
 
@@ -36,7 +36,8 @@ apps/desktop/          Tauri app
   src-tauri/src/       Rust backend: lib.rs (commands), db.rs (SQLite + migrations),
                        library.rs (file operations), files.rs (their commands),
                        sheets.rs (spreadsheet commands), excel.rs (.xlsx, .ods, .csv),
-                       calendar.rs (events, tasks and reminders)
+                       calendar.rs (events, tasks and reminders),
+                       sites.rs (web pages and the nxsite: scheme for their images and styles)
   e2e/                 tests that drive the real app window (Linux)
 docs/adr/              Architecture decision records
 ```

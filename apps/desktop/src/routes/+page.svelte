@@ -19,6 +19,7 @@
     { kind: "document", label: "Documento", detail: "Nexus Writer", title: "Nuevo documento" },
     { kind: "sheet", label: "Hoja de cálculo", detail: "Nexus Sheets", title: "Nueva hoja de cálculo" },
     { kind: "slides", label: "Presentación", detail: "Nexus Slides", title: "Nueva presentación" },
+    { kind: "site", label: "Sitio web", detail: "Nexus Sites", title: "Nuevo sitio web" },
     { kind: "folder", label: "Carpeta", detail: "En tus documentos", title: "Nueva carpeta" },
   ];
 

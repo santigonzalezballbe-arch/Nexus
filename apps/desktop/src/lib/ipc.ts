@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type Theme = "system" | "light" | "dark";
 export type ItemKind = "document" | "sheet" | "slides" | "site" | "folder" | "other";
-export type NewItemKind = "document" | "sheet" | "slides" | "folder";
+export type NewItemKind = "document" | "sheet" | "slides" | "site" | "folder";
 
 interface Item {
   name: string;
@@ -20,6 +20,10 @@ export interface RecentItem extends Item {
   /** False when the item was moved or deleted outside the app. */
   exists: boolean;
 }
+
+/** The first page of a site is always index.html, so its folder says more. */
+export const displayName = ({ name, location }: RecentItem) =>
+  name === "index.html" ? (location.split(/[\\/]/).findLast(Boolean) ?? name) : name;
 
 export interface Entry extends Item {
   size: number;

@@ -5,6 +5,7 @@ mod excel;
 mod files;
 mod library;
 mod sheets;
+mod sites;
 
 use db::Db;
 use error::Error;
@@ -64,6 +65,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .register_uri_scheme_protocol(sites::SCHEME, |context, request| sites::serve(context.app_handle(), &request))
         .setup(|app| {
             let db = Db::open(&app.path().app_data_dir()?.join("nexus.db"))?;
             let theme = Theme::load(&db)?;
@@ -109,6 +111,10 @@ pub fn run() {
             calendar::list_tasks,
             calendar::save_task,
             calendar::delete_task,
+            sites::site_info,
+            sites::site_open,
+            sites::site_add_page,
+            sites::site_add_image,
             sheets::sheet_open,
             sheets::sheet_serialize,
             sheets::sheet_view,

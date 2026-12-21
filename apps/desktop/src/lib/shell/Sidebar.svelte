@@ -15,14 +15,10 @@
     { href: "/writer", label: "Writer", icon: FileText, color: "var(--app-writer)" },
     { href: "/sheets", label: "Sheets", icon: Sheet, color: "var(--app-sheets)" },
     { href: "/slides", label: "Slides", icon: Presentation, color: "var(--app-slides)" },
+    { href: "/sites", label: "Sites", icon: Globe, color: "var(--app-sites)" },
     { href: "/calendar", label: "Calendar", icon: CalendarDays, color: "var(--app-calendar)" },
     { href: "/files", label: "Files", icon: Folder, color: "var(--app-files)" },
     { href: "/settings", label: "Ajustes", icon: Settings },
-  ];
-
-  // Plain text, not links: an app moves up to `views` in the milestone that builds it.
-  const upcoming = [
-    { label: "Sites", icon: Globe, color: "var(--app-sites)" },
   ];
 </script>
 
@@ -41,17 +37,6 @@
       </a>
     {/each}
   </nav>
-
-  <section aria-labelledby="upcoming">
-    <p id="upcoming" class="text">En desarrollo</p>
-    <ul>
-      {#each upcoming as { label, icon: Icon, color } (label)}
-        <li title="{label}, en desarrollo">
-          <span class="icon" style:color><Icon size={17} /></span><span class="text">{label}</span>
-        </li>
-      {/each}
-    </ul>
-  </section>
 </aside>
 
 <style>
@@ -66,8 +51,7 @@
     overflow-y: auto;
   }
   .brand,
-  a,
-  li {
+  a {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -78,24 +62,15 @@
     font-weight: 620;
     letter-spacing: -0.01em;
   }
-  nav,
-  ul {
+  nav {
     display: grid;
     gap: 2px;
   }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  a,
-  li {
+  a {
     height: 32px;
     font-size: var(--text-sm);
     font-weight: 500;
     color: var(--text-muted);
-  }
-  a {
     border-radius: var(--radius-md);
     text-decoration: none;
     cursor: default;
@@ -112,11 +87,6 @@
   .icon {
     display: flex;
   }
-  section p {
-    padding: 0 var(--space-2) var(--space-1);
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-  }
 
   /* Narrow window: collapse to an icon rail. Labels stay available to screen readers. */
   @media (max-width: 760px) {
@@ -132,10 +102,6 @@
     }
     .brand {
       padding: 0 5px;
-    }
-    section {
-      padding-top: var(--space-4);
-      border-top: 1px solid var(--border);
     }
   }
 </style>

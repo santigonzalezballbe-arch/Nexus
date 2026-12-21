@@ -10,10 +10,12 @@
     session: DocumentSession;
     /** Route of the app's start page. */
     home: string;
+    /** Shown instead of the file name, which then cannot be changed. */
+    title?: string;
     actions?: Snippet;
     children: Snippet;
   }
-  let { session, home, actions, children }: Props = $props();
+  let { session, home, title, actions, children }: Props = $props();
 
   const labels = { saved: "Guardado", pending: "Sin guardar", saving: "Guardando…", error: "No se pudo guardar" };
   const dot = $derived(session.item.name.lastIndexOf("."));
@@ -40,7 +42,8 @@
   <header>
     <a href={home} title="Volver" aria-label="Volver"><ArrowLeft size={16} /></a>
     <h1>
-      <button title="Cambiar nombre" onclick={() => (renaming = true)}>{session.item.name.slice(0, dot)}</button>
+      {#if title}{title}
+      {:else}<button title="Cambiar nombre" onclick={() => (renaming = true)}>{session.item.name.slice(0, dot)}</button>{/if}
     </h1>
     <span class={session.status} role="status">{labels[session.status]}</span>
     <div class="actions">{@render actions?.()}</div>
@@ -95,6 +98,9 @@
     font-size: var(--text-md);
     font-weight: 600;
     letter-spacing: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   h1 button {
     max-width: 100%;
