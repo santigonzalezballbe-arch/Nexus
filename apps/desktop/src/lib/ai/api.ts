@@ -1,12 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type Provider = "claude" | "openai" | "gemini";
+export type Provider = "claude" | "openai" | "gemini" | "claude-code";
+/** Services that work with a key of the user. */
 export const providers: { id: Provider; name: string; keys: string }[] = [
   { id: "claude", name: "Claude", keys: "Claude Console" },
   { id: "openai", name: "OpenAI", keys: "OpenAI Platform" },
   { id: "gemini", name: "Gemini", keys: "Google AI Studio" },
 ];
-export const nameOf = (provider: Provider) => providers.find((p) => p.id === provider)!.name;
+export const nameOf = (provider: Provider) => providers.find((p) => p.id === provider)?.name ?? "Claude Code";
 
 export interface Connection {
   provider: Provider;

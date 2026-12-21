@@ -1,5 +1,6 @@
 mod ai;
 mod calendar;
+mod claude_code;
 mod db;
 mod error;
 mod excel;

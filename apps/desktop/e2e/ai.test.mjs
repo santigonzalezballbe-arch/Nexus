@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { eventually, launch } from "./driver.mjs";
@@ -37,14 +39,30 @@ const service = createServer(async (req, res) => {
   });
 }).listen(0, "127.0.0.1");
 
+/** Stands for the Claude Code of the computer. It keeps what it was asked. */
+const tools = mkdtempSync(join(tmpdir(), "nexus-claude-"));
+const program = join(tools, "claude");
+const signedIn = (yes) =>
+  writeFileSync(
+    program,
+    `#!/bin/sh
+if [ "$1" = auth ]; then echo '{"loggedIn": ${yes}}'; exit; fi
+printf '%s\\n' "$@" > "${tools}/args"
+cat > "${tools}/input"
+echo '{"is_error": false, "result": "", "structured_output": {"summary": "Más corto", "content": "<p>Breve y claro.</p>"}}'
+`,
+    { mode: 0o755 },
+  );
+
 let app;
 before(async () => {
   await once(service, "listening");
-  app = await launch({ env: { NEXUS_TEST_AI: `http://127.0.0.1:${service.address().port}` } });
+  app = await launch({ env: { NEXUS_TEST_AI: `http://127.0.0.1:${service.address().port}`, NEXUS_TEST_CLAUDE: program } });
 });
 after(async () => {
   await app?.quit();
   service.close();
+  rmSync(tools, { recursive: true });
 });
 
 const shot = (name) => process.env.SHOTS && app.screenshot(`${process.env.SHOTS}/${name}.png`);
@@ -284,4 +302,34 @@ test("shows what it learned, and forgets it", async () => {
   await app.gone("section .line", "Ha aprendido");
   await app.click("button", "Desconectar");
   await app.see("input[type=password]");
+});
+
+test("uses the Claude Code of the computer, only after accepting it", async () => {
+  await app.click("summary", "usar tu Claude Code");
+  await app.see(".experiment button:disabled", "Activar");
+  await app.click(".experiment input");
+  await app.click(".experiment button", "Activar");
+  await app.see(".experiment [role=alert]", "No se encontró Claude Code");
+  signedIn(false);
+  await app.click(".experiment button", "Activar");
+  await app.see(".experiment [role=alert]", "no tiene la sesión iniciada");
+  await shot("ai-claude-code");
+  signedIn(true);
+  await app.click(".experiment button", "Activar");
+  await app.see("select", "default");
+
+  await create("Documento", "Nota");
+  await app.see(".tiptap");
+  await app.type("Un texto demasiado largo");
+  await app.press("Control", "j");
+  await circle(".tiptap p", "demasiado");
+  await ask("más corto");
+  await app.see(".proposed", "Breve y claro.");
+  await app.click(".assistant button", "Aceptar");
+  await eventually(() => assert.match(readFileSync(`${app.library}/Nota.nxdoc`, "utf8"), /Breve y claro/));
+  // It gets the text, and no tools.
+  assert.match(readFileSync(join(tools, "input"), "utf8"), /Un texto demasiado largo/);
+  const args = readFileSync(join(tools, "args"), "utf8");
+  assert.match(args, /--tools\n\n--strict-mcp-config\n--safe-mode\n/);
+  assert.ok(!args.includes("demasiado largo"));
 });

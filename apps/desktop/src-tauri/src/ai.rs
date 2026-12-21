@@ -1,5 +1,7 @@
 //! Requests to the AI service that the user connects with their own key.
 //!
+//! Or, as an experiment, to the Claude Code of this computer, which has no key here.
+//!
 //! The key lives in the keychain of the system, never in the database or in the webview.
 
 use std::sync::Mutex;
@@ -17,6 +19,7 @@ use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::claude_code;
 use crate::db::{Db, Feedback};
 use crate::error::Error;
 
@@ -30,6 +33,8 @@ pub enum Provider {
     Claude,
     OpenAi,
     Gemini,
+    #[serde(rename = "claude-code")]
+    ClaudeCode,
 }
 
 impl Provider {
@@ -38,24 +43,27 @@ impl Provider {
             Self::Claude => "claude",
             Self::OpenAi => "openai",
             Self::Gemini => "gemini",
+            Self::ClaudeCode => "claude-code",
         }
     }
     fn from_id(id: &str) -> Option<Self> {
-        [Self::Claude, Self::OpenAi, Self::Gemini].into_iter().find(|p| p.id() == id)
+        [Self::Claude, Self::OpenAi, Self::Gemini, Self::ClaudeCode].into_iter().find(|p| p.id() == id)
     }
     fn default_model(self) -> &'static str {
         match self {
             Self::Claude => "claude-opus-5-6",
             Self::OpenAi => "gpt-6.3-astra",
             Self::Gemini => "gemini-3.8-flash",
+            Self::ClaudeCode => claude_code::MODELS[0],
         }
     }
-    /// Where the user creates a key.
+    /// Where the user creates a key, or learns to install the program.
     fn keys_page(self) -> &'static str {
         match self {
             Self::Claude => "https://platform.claude.com/settings/keys",
             Self::OpenAi => "https://platform.openai.com/api-keys",
             Self::Gemini => "https://aistudio.google.com/apikey",
+            Self::ClaudeCode => "https://code.claude.com/docs/en/quickstart",
         }
     }
     fn url(self) -> String {
@@ -66,6 +74,8 @@ impl Provider {
             Self::Claude => "https://api.anthropic.com",
             Self::OpenAi => "https://api.openai.com/v1",
             Self::Gemini => "https://generativelanguage.googleapis.com/v1beta",
+            // It is a program, not a service.
+            Self::ClaudeCode => "",
         }
         .into()
     }
@@ -92,6 +102,9 @@ async fn keychain<T: Send + 'static>(
     })
 }
 async fn read_key(provider: Provider) -> Result<String, Error> {
+    if provider == Provider::ClaudeCode {
+        return Ok(String::new());
+    }
     if test_server().is_some() {
         return TEST_KEY.lock().unwrap().clone().ok_or(Error::AiNotConnected);
     }
@@ -145,6 +158,13 @@ pub fn ai_open_keys(app: AppHandle, provider: Provider) -> Result<(), Error> {
 #[tauri::command]
 pub async fn ai_connect(db: State<'_, Db>, provider: Provider, key: String) -> Result<Connection, Error> {
     let key = key.trim().to_owned();
+    if provider == Provider::ClaudeCode {
+        claude_code::check().await?;
+        let model = provider.default_model().to_owned();
+        db.set_setting("ai_model", &model)?;
+        db.set_setting("ai_provider", provider.id())?;
+        return Ok(Connection { provider, model });
+    }
     if key.is_empty() || !key.chars().all(|c| c.is_ascii_graphic()) {
         return Err(Error::AiKey);
     }
@@ -163,7 +183,9 @@ pub async fn ai_connect(db: State<'_, Db>, provider: Provider, key: String) -> R
 #[tauri::command]
 pub async fn ai_disconnect(db: State<'_, Db>) -> Result<(), Error> {
     let Some(Connection { provider, .. }) = connection(&db)? else { return Ok(()) };
-    delete_key(provider).await?;
+    if provider != Provider::ClaudeCode {
+        delete_key(provider).await?;
+    }
     db.delete_setting("ai_provider")?;
     db.delete_setting("ai_model")
 }
@@ -195,6 +217,7 @@ async fn list_models(provider: Provider, key: &str) -> Result<Vec<String>, Error
             let list = send(http()?.get(url).header("x-goog-api-key", key)).await?;
             Ok(gemini_models(&list))
         }
+        Provider::ClaudeCode => Ok(claude_code::MODELS.map(String::from).into()),
     }
 }
 
@@ -400,6 +423,7 @@ async fn ask(provider: Provider, key: &str, model: &str, prompt: &Prompt) -> Res
             let url = format!("{}/interactions", provider.url());
             gemini_text(&send(http()?.post(url).header("x-goog-api-key", key).json(&body)).await?)
         }
+        Provider::ClaudeCode => claude_code::ask(model, &prompt.system, &prompt.user, &prompt.schema, TIMEOUT).await,
     }
 }
 

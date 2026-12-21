@@ -14,6 +14,9 @@
   let key = $state("");
   let error = $state<string | null>(null);
   let connecting = $state(false);
+  /** The user read what the experimental option means. */
+  let accepted = $state(false);
+  let codeError = $state<string | null>(null);
   let showing = $state(false);
 
   onMount(() => {
@@ -41,6 +44,19 @@
       connecting = false;
     }
   }
+  async function connectCode() {
+    connecting = true;
+    codeError = null;
+    try {
+      use(await api.connect("claude-code", ""));
+      toast("Claude Code conectado");
+    } catch (e) {
+      codeError = String(e);
+    } finally {
+      connecting = false;
+    }
+  }
+  const modelName = (model: string) => (model === "default" ? "El que elija Claude Code" : model);
   const disconnect = () => api.disconnect().then(() => use(null), toastError);
   async function setModel(model: string) {
     await api.setModel(model).catch(toastError);
@@ -66,10 +82,11 @@
     <div class="line">
       <strong>{api.nameOf(connection.provider)}</strong>
       <select aria-label="Modelo" value={connection.model} onchange={(e) => setModel(e.currentTarget.value)}>
-        {#each models as model (model)}<option value={model}>{model}</option>{/each}
+        {#each models as model (model)}<option value={model}>{modelName(model)}</option>{/each}
       </select>
       <Button onclick={disconnect}>Desconectar</Button>
     </div>
+    {#if connection.provider === "claude-code"}<p>Experimental y solo para uso personal. Gasta el límite de tu plan.</p>{/if}
   {:else if connection === null}
     <form onsubmit={connect}>
       <div class="providers" role="radiogroup" aria-label="Servicio">
@@ -99,6 +116,27 @@
         <Button onclick={() => api.openKeys(provider.id).catch(toastError)}>Crear una clave en {provider.keys}</Button>
       </div>
     </form>
+    <details>
+      <summary>Experimental: usar tu Claude Code, sin clave</summary>
+      <div class="experiment">
+        <p>
+          Si tienes Claude Code instalado en este ordenador y con tu sesión iniciada, Nexus Office puede pedirle los cambios
+          a él. La app no ve tu cuenta ni tu contraseña: solo abre ese programa, sin permiso para tocar tus archivos.
+        </p>
+        <p>
+          <strong>Antes de activarlo:</strong> gasta el límite de tu plan. Las condiciones de Anthropic piden una clave de
+          API a las apps de otros y no permiten que usen una suscripción por ti, así que esto puede no estar permitido, y
+          Anthropic podría limitar tu cuenta. Es solo para ti, no para compartir la app con esto activado. La opción
+          recomendada es la clave de API.
+        </p>
+        <label><input type="checkbox" bind:checked={accepted} />Lo entiendo y quiero usarlo solo para mí</label>
+        {#if codeError}<p class="error" role="alert">{codeError}</p>{/if}
+        <div class="line">
+          <Button onclick={connectCode} disabled={!accepted || connecting}>{connecting ? "Comprobando…" : "Activar"}</Button>
+          <Button onclick={() => api.openKeys("claude-code").catch(toastError)}>Cómo instalar Claude Code</Button>
+        </div>
+      </div>
+    </details>
   {/if}
 
   {#if learned.length}
@@ -141,6 +179,27 @@
   }
   form {
     max-width: 460px;
+  }
+  summary {
+    font-size: var(--text-sm);
+  }
+  .experiment {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 560px;
+    margin-top: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+  .experiment label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--text-sm);
+  }
+  .experiment .error {
+    color: var(--danger);
   }
   p,
   span {

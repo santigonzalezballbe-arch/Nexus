@@ -55,6 +55,12 @@ pub enum Error {
     AiAnswer,
     #[error("El servicio de IA devolvió un error: {0}")]
     AiService(String),
+    #[error("No se encontró Claude Code en este ordenador. Instálalo y prueba otra vez.")]
+    ClaudeCodeMissing,
+    #[error("Claude Code no tiene la sesión iniciada. Ábrelo en una terminal con «claude», entra en tu cuenta y prueba otra vez.")]
+    ClaudeCodeSignedOut,
+    #[error("Claude Code devolvió un error: {0}")]
+    ClaudeCode(String),
     #[error("Cancelado.")]
     AiCancelled,
     #[error("No se pudo usar el llavero de tu sistema, donde se guarda la clave: {0}")]
