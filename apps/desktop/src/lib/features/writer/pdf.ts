@@ -1,21 +1,33 @@
 import type { JSONContent } from "@tiptap/core";
 import type { Content, ContentText, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
+import { inkOn, mix } from "$lib/colors";
+import { fonts } from "./marks";
+import type { PageSetup } from "./schema";
 
 /** CSS pixels to points. */
 const PT = 0.75;
-const PAGE_WIDTH = 595.28;
-const MARGIN = 64;
+const MM = 72 / 25.4;
+const pages = { A4: [595.28, 841.89], A5: [419.53, 595.28], LETTER: [612, 792] };
 const headingSizes: Record<number, number> = { 1: 22, 2: 16.5, 3: 13.5 };
 
-export function toPdf(doc: JSONContent, title: string): TDocumentDefinitions {
+export function toPdf(doc: JSONContent, title: string, setup: PageSetup): TDocumentDefinitions {
+  const margin = setup.margin * MM;
+  const width = pages[setup.size][setup.landscape ? 1 : 0];
+  const edge = { fontSize: 9, color: "#5f6167", margin: [margin, margin / 2 - 5, margin, 0] as [number, number, number, number] };
   return {
     info: { title },
-    pageSize: "A4",
-    pageMargins: MARGIN,
+    pageSize: setup.size,
+    pageOrientation: setup.landscape ? "landscape" : "portrait",
+    pageMargins: margin,
     defaultStyle: { fontSize: 11, lineHeight: 1.35 },
-    content: blocks(doc.content, PAGE_WIDTH - 2 * MARGIN),
+    header: setup.header ? { text: setup.header, ...edge } : undefined,
+    footer: setup.numbers ? (page, count) => ({ text: `${page} / ${count}`, alignment: "center", ...edge }) : undefined,
+    content: blocks(doc.content, width - 2 * margin),
   };
 }
+
+/** The lines of the editor are 1.6 times the text high, and here 1.35 look the same. */
+const spacing = (attrs: JSONContent["attrs"]) => (attrs?.lineSpacing ? { lineHeight: (attrs.lineSpacing * 1.35) / 1.6 } : {});
 
 const blocks = (nodes: JSONContent[] = [], width: number): Content[] => nodes.map((n) => block(n, width));
 
@@ -23,7 +35,7 @@ function block(node: JSONContent, width: number): Content {
   const { attrs = {} } = node;
   switch (node.type) {
     case "paragraph":
-      return { text: inline(node), alignment: attrs.textAlign ?? "left", margin: [0, 0, 0, 7] };
+      return { text: inline(node), alignment: attrs.textAlign ?? "left", margin: [0, 0, 0, 7], ...spacing(attrs) };
     case "heading":
       return {
         text: inline(node),
@@ -33,6 +45,7 @@ function block(node: JSONContent, width: number): Content {
         lineHeight: 1.15,
         margin: [0, 10, 0, 6],
         headlineLevel: 1,
+        ...spacing(attrs),
       };
     case "bulletList":
       return { ul: items(node, width), margin: [0, 0, 0, 7] };
@@ -69,6 +82,8 @@ function block(node: JSONContent, width: number): Content {
       return attrs.src?.startsWith("data:image/")
         ? { image: attrs.src, width: Math.min(width, (attrs.width ?? 480) * PT), margin: [0, 3, 0, 10] }
         : { text: attrs.alt ?? "" };
+    case "pageBreak":
+      return { text: "", pageBreak: "after" };
     case "table":
       return table(node, width);
     default:
@@ -106,6 +121,9 @@ function task(item: JSONContent, width: number): Content {
 
 function table(node: JSONContent, width: number): Content {
   const rows = node.content ?? [];
+  const { borders = "grid", striped = false, color = null } = node.attrs ?? {};
+  const head: string = color ?? "#f3f3f1";
+  const stripe = color ? mix("#ffffff", color, 0.12) : "#f3f3f1";
   const columns = (rows[0]?.content ?? []).reduce((n, cell) => n + (cell.attrs?.colspan ?? 1), 0);
   const widths: (number | null)[] = Array(columns).fill(null);
   const body: TableCell[][] = rows.map(() => Array(columns).fill(null));
@@ -115,17 +133,20 @@ function table(node: JSONContent, width: number): Content {
     for (const cell of row.content ?? []) {
       // Skip places taken by cells that span from the left or from above.
       while (body[r][c]) c++;
-      const { colspan = 1, rowspan = 1, colwidth } = cell.attrs ?? {};
+      const { colspan = 1, rowspan = 1, colwidth, background, valign } = cell.attrs ?? {};
       for (let y = r; y < Math.min(rows.length, r + rowspan); y++) {
         for (let x = c; x < Math.min(columns, c + colspan); x++) body[y][x] = {};
       }
       (colwidth as number[] | null)?.forEach((w, i) => (widths[c + i] ??= w * PT));
       const header = cell.type === "tableHeader";
+      const fill = background ?? (header ? head : striped && r % 2 ? stripe : null);
       body[r][c] = {
         stack: tight(blocks(cell.content, width / columns - 10)),
         colSpan: colspan,
         rowSpan: rowspan,
-        ...(header && { bold: true, fillColor: "#f3f3f1" }),
+        ...(header && { bold: true }),
+        ...(fill && { fillColor: fill, color: inkOn(fill) }),
+        ...(valign && { verticalAlignment: valign }),
       };
       c += colspan;
     }
@@ -137,7 +158,12 @@ function table(node: JSONContent, width: number): Content {
   const fits = fixed + widths.filter((w) => w === null).length * 40 + columns * 11 <= width;
   return {
     table: { widths: widths.map((w) => (fits && w ? w : "*")), body },
-    layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => "#c9cbd0", vLineColor: () => "#c9cbd0" },
+    layout: {
+      hLineWidth: () => (borders === "none" ? 0 : 0.6),
+      vLineWidth: () => (borders === "grid" ? 0.6 : 0),
+      hLineColor: () => "#c9cbd0", 
+      vLineColor: () => "#c9cbd0",
+    },
     margin: [0, 3, 0, 10],
   };
 }
@@ -156,6 +182,8 @@ function inline(node: JSONContent): Content[] {
       if (type === "italic") run.italics = true;
       if (type === "underline") decoration.push("underline");
       if (type === "strike") decoration.push("lineThrough");
+      if (type === "subscript") run.sub = true;
+      if (type === "superscript") run.sup = true;
       if (type === "code") run.background = "#f3f3f1";
       if (type === "highlight") run.background = attrs.color ?? "#fdf0b5";
       if (type === "link") {
@@ -165,6 +193,8 @@ function inline(node: JSONContent): Content[] {
       }
       if (type === "textStyle") {
         if (attrs.color) run.color = attrs.color;
+        const font = fonts.find((f) => f.css && f.css === attrs.fontFamily);
+        if (font) run.font = font.pdf;
         if (attrs.fontSize) run.fontSize = parseFloat(attrs.fontSize) * PT;
       }
     }

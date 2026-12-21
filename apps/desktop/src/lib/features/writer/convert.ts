@@ -1,3 +1,5 @@
+import { tableCss } from "./table";
+
 /** Converts other formats to HTML that the editor can read. Word files need no network. */
 export async function toHtml(name: string, data: ArrayBuffer): Promise<string> {
   const extension = name.split(".").pop()?.toLowerCase();
@@ -27,8 +29,7 @@ export function toHtmlFile(title: string, body: string): string {
 <style>
 body { max-width: 720px; margin: 48px auto; padding: 0 24px; font: 16px/1.6 system-ui, sans-serif; color: #1b1c1f }
 img { max-width: 100%; height: auto }
-table { border-collapse: collapse; width: 100% }
-td, th { border: 1px solid #c9cbd0; padding: 6px 10px; text-align: left; vertical-align: top }
+${tableCss.trim()}
 blockquote { margin-left: 0; padding-left: 16px; border-left: 3px solid #c9cbd0; color: #5f6167 }
 ul[data-type="taskList"] { list-style: none; padding: 0 }
 ul[data-type="taskList"] li { display: flex; gap: 8px }

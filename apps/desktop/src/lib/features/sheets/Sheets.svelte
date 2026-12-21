@@ -17,7 +17,7 @@
   import Redo2 from "@lucide/svelte/icons/redo-2";
   import Rows3 from "@lucide/svelte/icons/rows-3";
   import Undo2 from "@lucide/svelte/icons/undo-2";
-  import ColorPicker, { palette, softPalette } from "$lib/design-system/ColorPicker.svelte";
+  import ColorPicker from "$lib/design-system/ColorPicker.svelte";
   import Menu from "$lib/design-system/Menu.svelte";
   import { toast, toastError } from "$lib/design-system/toast.svelte";
   import ToolButton from "$lib/design-system/ToolButton.svelte";
@@ -556,8 +556,8 @@
       <i></i>
       <ToolButton label="Negrita (Ctrl+B)" icon={Bold} pressed={!!f.bold} onclick={() => format({ bold: !f.bold })} />
       <ToolButton label="Cursiva (Ctrl+I)" icon={Italic} pressed={!!f.italic} onclick={() => format({ italic: !f.italic })} />
-      <ColorPicker label="Color del texto" icon={Baseline} colors={palette} none="Color automático" value={f.color ?? null} onchange={(color) => format({ color })} />
-      <ColorPicker label="Color de fondo" icon={PaintBucket} colors={softPalette} none="Sin fondo" value={f.fill ?? null} onchange={(color) => format({ fill: color })} />
+      <ColorPicker label="Color del texto" icon={Baseline} none="Color automático" value={f.color ?? null} onchange={(color) => format({ color })} />
+      <ColorPicker label="Color de fondo" icon={PaintBucket} none="Sin fondo" value={f.fill ?? null} onchange={(color) => format({ fill: color })} />
       <i></i>
       <ToolButton label="Alinear a la izquierda" icon={AlignLeft} pressed={f.align === "left"} onclick={() => format({ align: f.align === "left" ? null : "left" })} />
       <ToolButton label="Centrar" icon={AlignCenter} pressed={f.align === "center"} onclick={() => format({ align: f.align === "center" ? null : "center" })} />

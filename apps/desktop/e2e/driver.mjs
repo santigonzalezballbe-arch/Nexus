@@ -86,7 +86,8 @@ export async function launch({ env = {} } = {}) {
     async quit() {
       await app.stop().catch(() => {});
       driver.kill();
-      rmSync(home, { recursive: true, force: true });
+      // The web process may still be writing its cache when the window has closed.
+      rmSync(home, { recursive: true, force: true, maxRetries: 20 });
     },
 
     /** Runs a function in the page and returns its result. */

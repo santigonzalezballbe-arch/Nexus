@@ -15,10 +15,16 @@
   import AlignJustify from "@lucide/svelte/icons/align-justify";
   import AlignLeft from "@lucide/svelte/icons/align-left";
   import AlignRight from "@lucide/svelte/icons/align-right";
+  import AlignVerticalJustifyCenter from "@lucide/svelte/icons/align-vertical-justify-center";
+  import ArrowDownAZ from "@lucide/svelte/icons/arrow-down-a-z";
+  import ArrowUpAZ from "@lucide/svelte/icons/arrow-up-a-z";
   import Baseline from "@lucide/svelte/icons/baseline";
   import Bold from "@lucide/svelte/icons/bold";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import CalendarPlus from "@lucide/svelte/icons/calendar-plus";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
+  import CodeXml from "@lucide/svelte/icons/code-xml";
+  import Columns3 from "@lucide/svelte/icons/columns-3";
   import Download from "@lucide/svelte/icons/download";
   import Highlighter from "@lucide/svelte/icons/highlighter";
   import ImageIcon from "@lucide/svelte/icons/image";
@@ -27,20 +33,32 @@
   import List from "@lucide/svelte/icons/list";
   import ListOrdered from "@lucide/svelte/icons/list-ordered";
   import ListTodo from "@lucide/svelte/icons/list-todo";
+  import ListTree from "@lucide/svelte/icons/list-tree";
   import Minus from "@lucide/svelte/icons/minus";
+  import Omega from "@lucide/svelte/icons/omega";
+  import PaintBucket from "@lucide/svelte/icons/paint-bucket";
+  import PanelLeft from "@lucide/svelte/icons/panel-left";
+  import PanelTop from "@lucide/svelte/icons/panel-top";
   import Quote from "@lucide/svelte/icons/quote";
   import Redo2 from "@lucide/svelte/icons/redo-2";
   import RemoveFormatting from "@lucide/svelte/icons/remove-formatting";
   import Search from "@lucide/svelte/icons/search";
+  import SeparatorHorizontal from "@lucide/svelte/icons/separator-horizontal";
   import Strikethrough from "@lucide/svelte/icons/strikethrough";
-  import Table from "@lucide/svelte/icons/table";
+  import Subscript from "@lucide/svelte/icons/subscript";
+  import Superscript from "@lucide/svelte/icons/superscript";
+  import TableCellsMerge from "@lucide/svelte/icons/table-cells-merge";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
   import Underline from "@lucide/svelte/icons/underline";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import X from "@lucide/svelte/icons/x";
   import Button from "$lib/design-system/Button.svelte";
-  import ColorPicker, { palette, softPalette } from "$lib/design-system/ColorPicker.svelte";
+  import ColorPicker from "$lib/design-system/ColorPicker.svelte";
+  import ContextMenu, { type ContextItem, type ContextMenuState } from "$lib/design-system/ContextMenu.svelte";
   import Dialog from "$lib/design-system/Dialog.svelte";
   import Menu from "$lib/design-system/Menu.svelte";
+  import Popover from "$lib/design-system/Popover.svelte";
+  import Ribbon from "$lib/design-system/Ribbon.svelte";
   import TextField from "$lib/design-system/TextField.svelte";
   import { toast, toastError } from "$lib/design-system/toast.svelte";
   import ToolButton from "$lib/design-system/ToolButton.svelte";
@@ -51,12 +69,23 @@
   import { exportFile } from "$lib/ipc";
   import { openItem } from "$lib/open";
   import { toHtmlFile } from "./convert";
+  import { fonts } from "./marks";
   import { toPdf } from "./pdf";
-  import { extensions, parse, serialize } from "./schema";
+  import { extensions, parse, serialize, type PageSetup } from "./schema";
+  import TableHandles from "./TableHandles.svelte";
+  import TablePicker from "./TablePicker.svelte";
+  import { activeTable, canSort, evenColumns, looks, moveCells, sortRows, tableCss } from "./table";
 
   let { session }: { session: DocumentSession } = $props();
+  // svelte-ignore state_referenced_locally
+  const file = parse(session.content);
 
   let element: HTMLDivElement;
+  let page = $state<HTMLDivElement>();
+  let setup = $state.raw(file.setup);
+  let outline = $state(false);
+  let menu = $state.raw<ContextMenuState | null>(null);
+  // svelte-ignore non_reactive_update
   let editor!: Editor;
   // The editor is one mutable object, so Svelte learns about its changes from this counter.
   let revision = $state(0);
@@ -65,7 +94,7 @@
   let link = $state<string | null>(null);
   let find = $state<{ search: string; replace: string } | null>(null);
 
-  const sizes = [12, 14, 16, 18, 20, 24, 32, 48];
+  const sizes = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80];
   const alignments = [
     { value: "left", label: "Alinear a la izquierda", icon: AlignLeft },
     { value: "center", label: "Centrar", icon: AlignCenter },
@@ -77,7 +106,7 @@
     editor = new Editor({
       element,
       extensions,
-      content: parse(session.content),
+      content: file.content,
       autofocus: "start",
       editorProps: {
         attributes: { role: "textbox", "aria-multiline": "true", "aria-label": "Documento" },
@@ -88,7 +117,7 @@
       onUpdate: () => session.changed(),
     });
     editor.registerPlugin(search());
-    session.serialize = () => serialize(editor.getJSON());
+    session.serialize = () => serialize(editor.getJSON(), setup);
     revision++;
     return () => editor.destroy();
   });
@@ -125,7 +154,8 @@
     else chain?.setHeading({ level: Number(value[1]) as 1 | 2 | 3 }).run();
   }
 
-  const fontSize = $derived<string>(live()?.getAttributes("textStyle").fontSize ?? "");
+  const style = $derived(live()?.getAttributes("textStyle") ?? {});
+  const fontSize = $derived<string>(style.fontSize ?? "");
   function setSize(value: string) {
     const chain = editor.chain().focus();
     if (value) chain?.setFontSize(value).run();
@@ -159,6 +189,95 @@
     command(editor.state, (tr) => editor.view.dispatch(tr.scrollIntoView()));
   }
 
+  const spacing = $derived<number | null>(
+    live()?.getAttributes("paragraph").lineSpacing ?? live()?.getAttributes("heading").lineSpacing ?? null,
+  );
+  const inTable = $derived(!!live()?.isActive("table"));
+  const look = $derived(live()?.getAttributes("table") ?? {});
+  const cell = $derived(live() && inTable ? { ...editor.getAttributes("tableCell"), ...(live()?.isActive("tableHeader") && editor.getAttributes("tableHeader")) } : {});
+
+  function configure(values: Partial<PageSetup>) {
+    setup = { ...setup, ...values };
+    session.changed();
+  }
+  const headings = $derived.by(() => {
+    const list: { text: string; level: number; pos: number }[] = [];
+    if (outline) {
+      live()?.state.doc.descendants((node, pos) => {
+        if (node.type.name === "heading") list.push({ text: node.textContent, level: node.attrs.level, pos });
+        return !node.isTextblock;
+      });
+    }
+    return list;
+  });
+  function jump(pos: number) {
+    editor.chain().focus().setTextSelection(pos + 1).run();
+    (editor.view.nodeDOM(pos) as HTMLElement).scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+
+  const today = () => new Intl.DateTimeFormat("es", { dateStyle: "long" }).format(new Date());
+  const symbols = [..."€£$¥©®™°±×÷≈≠≤≥∞√∑πΩµαβ→←↑↓↔✓✗★•…–«»¿¡½¼¾²³ªº§¶"];
+
+  const rowItems = (): ContextItem[] => {
+    const rect = activeTable(editor);
+    if (!rect) return [];
+    const { top, bottom, map } = rect;
+    return [
+      { label: "Insertar fila encima", onselect: () => editor.chain().focus().addRowBefore().run() },
+      { label: "Insertar fila debajo", onselect: () => editor.chain().focus().addRowAfter().run() },
+      { label: "Subir fila", disabled: top === 0 || bottom - top > 1, onselect: () => moveCells(editor, "row", top, top - 1) },
+      { label: "Bajar fila", disabled: bottom === map.height || bottom - top > 1, onselect: () => moveCells(editor, "row", top, top + 1) },
+      { label: "Eliminar fila", onselect: () => editor.chain().focus().deleteRow().run() },
+    ];
+  };
+  const columnItems = (): ContextItem[] => {
+    const rect = activeTable(editor);
+    if (!rect) return [];
+    const { left, right, map } = rect;
+    const sortable = canSort(editor);
+    return [
+      { label: "Insertar columna a la izquierda", onselect: () => editor.chain().focus().addColumnBefore().run() },
+      { label: "Insertar columna a la derecha", onselect: () => editor.chain().focus().addColumnAfter().run() },
+      { label: "Mover a la izquierda", disabled: left === 0 || right - left > 1, onselect: () => moveCells(editor, "column", left, left - 1) },
+      { label: "Mover a la derecha", disabled: right === map.width || right - left > 1, onselect: () => moveCells(editor, "column", left, left + 1) },
+      { label: "Ordenar de la A a la Z", disabled: !sortable, onselect: () => sortRows(editor, false) },
+      { label: "Ordenar de la Z a la A", disabled: !sortable, onselect: () => sortRows(editor, true) },
+      { label: "Eliminar columna", onselect: () => editor.chain().focus().deleteColumn().run() },
+    ];
+  };
+  function oncontextmenu(e: MouseEvent) {
+    e.preventDefault();
+    const { x, y } = { x: e.clientX, y: e.clientY };
+    const { selection } = editor.state;
+    const at = editor.view.posAtCoords({ left: x, top: y });
+    // A right click outside the selection moves the cursor there first, as in other editors.
+    if (at && !selection.ranges.some((r) => r.$from.pos <= at.pos && at.pos <= r.$to.pos)) {
+      editor.commands.setTextSelection(at.pos);
+    }
+    const copyable = !editor.state.selection.empty;
+    const items: ContextItem[] = [
+      { label: "Cortar", keys: "Ctrl+X", disabled: !copyable, onselect: () => document.execCommand("cut") },
+      { label: "Copiar", keys: "Ctrl+C", disabled: !copyable, onselect: () => document.execCommand("copy") },
+      "-",
+      { label: "Enlace", keys: "Ctrl+K", onselect: () => (link = editor.getAttributes("link").href ?? "") },
+      { label: "Quitar formato", keys: "Ctrl+\\", disabled: !copyable, onselect: clearFormat },
+    ];
+    if (editor.isActive("table")) {
+      const all = columnItems().filter((i) => i !== "-" && !i.label.startsWith("Mover"));
+      items.push("-", ...rowItems().slice(0, 2), ...all.slice(0, 2), "-", ...all.slice(2, 4), "-", rowItems()[4], all[4], {
+        label: "Eliminar tabla",
+        onselect: () => editor.chain().focus().deleteTable().run(),
+      });
+    }
+    menu = { x, y, items };
+  }
+  const clearFormat = () => editor.chain().focus().unsetAllMarks().run();
+  function resize(by: number) {
+    const now = parseFloat(style.fontSize) || (block === "p" ? 16 : { h1: 30, h2: 22, h3: 18 }[block]!);
+    const next = by > 0 ? sizes.find((s) => s > now) : sizes.findLast((s) => s < now);
+    if (next) setSize(`${next}px`);
+  }
+
   const title = $derived(session.item.name.replace(/\.nxdoc$/, ""));
   async function save(extension: string, content: () => Uint8Array | Promise<Uint8Array>) {
     try {
@@ -177,6 +296,12 @@
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       link = editor.getAttributes("link").href ?? "";
+    } else if ((e.ctrlKey || e.metaKey) && e.key === "\\") {
+      e.preventDefault();
+      clearFormat();
+    } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === ">" || e.key === "<")) {
+      e.preventDefault();
+      resize(e.key === ">" ? 1 : -1);
     }
   }
   function closeFind() {
@@ -186,6 +311,208 @@
 </script>
 
 <svelte:window {onkeydown} />
+<svelte:head>{@html `<style>${tableCss}</style>`}</svelte:head>
+
+{#snippet fixed()}
+  <ToolButton label="Deshacer (Ctrl+Z)" icon={Undo2} disabled={!live()?.can().undo()} onclick={() => editor.commands.undo()} />
+  <ToolButton label="Rehacer (Ctrl+Y)" icon={Redo2} disabled={!live()?.can().redo()} onclick={() => editor.commands.redo()} />
+{/snippet}
+
+{#snippet homeTools()}
+  <select aria-label="Estilo" value={block} onchange={(e) => setBlock(e.currentTarget.value)}>
+    <option value="p">Texto</option>
+    <option value="h1">Título 1</option>
+    <option value="h2">Título 2</option>
+    <option value="h3">Título 3</option>
+  </select>
+  <select
+    aria-label="Tipo de letra"
+    value={style.fontFamily ?? ""}
+    onchange={(e) => {
+      const { value } = e.currentTarget;
+      const chain = editor.chain().focus();
+      (value ? chain.setFontFamily(value) : chain.unsetFontFamily()).run();
+    }}
+  >
+    {#each fonts as font (font.label)}<option value={font.css}>{font.label}</option>{/each}
+  </select>
+  <select aria-label="Tamaño" value={fontSize} onchange={(e) => setSize(e.currentTarget.value)}>
+    <option value="">Auto</option>
+    {#each sizes as size (size)}<option value="{size}px">{size}</option>{/each}
+  </select>
+  <i></i>
+  <ToolButton label="Negrita (Ctrl+B)" icon={Bold} pressed={live()?.isActive("bold")} onclick={() => editor.chain().focus().toggleBold().run()} />
+  <ToolButton label="Cursiva (Ctrl+I)" icon={Italic} pressed={live()?.isActive("italic")} onclick={() => editor.chain().focus().toggleItalic().run()} />
+  <ToolButton label="Subrayado (Ctrl+U)" icon={Underline} pressed={live()?.isActive("underline")} onclick={() => editor.chain().focus().toggleUnderline().run()} />
+  <ToolButton label="Tachado (Ctrl+Mayús+S)" icon={Strikethrough} pressed={live()?.isActive("strike")} onclick={() => editor.chain().focus().toggleStrike().run()} />
+  <ToolButton label="Subíndice (Ctrl+,)" icon={Subscript} pressed={live()?.isActive("subscript")} onclick={() => editor.chain().focus().unsetSuperscript().toggleSubscript().run()} />
+  <ToolButton label="Superíndice (Ctrl+.)" icon={Superscript} pressed={live()?.isActive("superscript")} onclick={() => editor.chain().focus().unsetSubscript().toggleSuperscript().run()} />
+  <ColorPicker
+    label="Color del texto"
+    icon={Baseline}
+    none="Automático"
+    value={style.color ?? null}
+    onchange={(c) => (c ? editor.chain().focus().setColor(c).run() : editor.chain().focus().unsetColor().run())}
+  />
+  <ColorPicker
+    label="Resaltado"
+    icon={Highlighter}
+    none="Sin resaltar"
+    value={live()?.getAttributes("highlight").color ?? null}
+    onchange={(color) =>
+      color ? editor.chain().focus().setHighlight({ color }).run() : editor.chain().focus().unsetHighlight().run()}
+  />
+  <ToolButton label="Quitar formato (Ctrl+\)" icon={RemoveFormatting} onclick={clearFormat} />
+  <i></i>
+  {#each alignments as { value, label, icon } (value)}
+    <ToolButton
+      {label}
+      {icon}
+      pressed={value === "left"
+        ? !["center", "right", "justify"].some((a) => live()?.isActive({ textAlign: a }))
+        : live()?.isActive({ textAlign: value })}
+      onclick={() => editor.chain().focus().setTextAlign(value).run()}
+    />
+  {/each}
+  <select
+    aria-label="Interlineado"
+    title="Interlineado"
+    value={String(spacing ?? "")}
+    onchange={(e) => editor.chain().focus().setLineSpacing(Number(e.currentTarget.value) || null).run()}
+  >
+    <option value="">Interlineado</option>
+    {#each [1, 1.15, 1.5, 2, 2.5] as value (value)}<option value={String(value)}>{value.toLocaleString("es")}</option>{/each}
+  </select>
+  <i></i>
+  <ToolButton label="Lista (Ctrl+Mayús+8)" icon={List} pressed={live()?.isActive("bulletList")} onclick={() => editor.chain().focus().toggleBulletList().run()} />
+  <ToolButton label="Lista numerada (Ctrl+Mayús+7)" icon={ListOrdered} pressed={live()?.isActive("orderedList")} onclick={() => editor.chain().focus().toggleOrderedList().run()} />
+  <ToolButton label="Lista de tareas (Ctrl+Mayús+9)" icon={ListTodo} pressed={live()?.isActive("taskList")} onclick={() => editor.chain().focus().toggleTaskList().run()} />
+  <ToolButton label="Cita (Ctrl+Mayús+B)" icon={Quote} pressed={live()?.isActive("blockquote")} onclick={() => editor.chain().focus().toggleBlockquote().run()} />
+  <i></i>
+  <ToolButton label="Buscar y reemplazar (Ctrl+F)" icon={Search} pressed={!!find} onclick={() => (find = find ? null : { search: "", replace: "" })} />
+{/snippet}
+
+{#snippet insertTools()}
+  <TablePicker onpick={(rows, cols) => editor.chain().focus().insertTable({ rows, cols, withHeaderRow: true }).run()} />
+  <ToolButton label="Imagen" icon={ImageIcon} onclick={() => pickImage().then(insertImage)} />
+  <ToolButton label="Enlace (Ctrl+K)" icon={Link} pressed={live()?.isActive("link")} onclick={() => (link = editor.getAttributes("link").href ?? "")} />
+  <i></i>
+  <ToolButton label="Línea horizontal" icon={Minus} onclick={() => editor.chain().focus().setHorizontalRule().run()} />
+  <ToolButton label="Salto de página (Ctrl+Intro)" icon={SeparatorHorizontal} onclick={() => editor.chain().focus().insertPageBreak().run()} />
+  <ToolButton label="Bloque de código" icon={CodeXml} pressed={live()?.isActive("codeBlock")} onclick={() => editor.chain().focus().toggleCodeBlock().run()} />
+  <i></i>
+  <ToolButton label="Fecha de hoy" icon={CalendarPlus} onclick={() => editor.chain().focus().insertContent(today()).run()} />
+  <Popover label="Símbolos" icon>
+    {#snippet trigger()}<Omega size={16} />{/snippet}
+    {#snippet children(close)}
+      <div class="symbols">
+        {#each symbols as symbol (symbol)}
+          <button
+            onclick={() => {
+              close();
+              editor.chain().focus().insertContent(symbol).run();
+            }}>{symbol}</button
+          >
+        {/each}
+      </div>
+    {/snippet}
+  </Popover>
+{/snippet}
+
+{#snippet pageTools()}
+  <select aria-label="Tamaño del papel" value={setup.size} onchange={(e) => configure({ size: e.currentTarget.value as PageSetup["size"] })}>
+    <option value="A4">A4</option>
+    <option value="A5">A5</option>
+    <option value="LETTER">Carta</option>
+  </select>
+  <select aria-label="Orientación" value={setup.landscape ? "h" : "v"} onchange={(e) => configure({ landscape: e.currentTarget.value === "h" })}>
+    <option value="v">Vertical</option>
+    <option value="h">Horizontal</option>
+  </select>
+  <select aria-label="Márgenes" value={String(setup.margin)} onchange={(e) => configure({ margin: Number(e.currentTarget.value) })}>
+    <option value="13">Márgenes estrechos</option>
+    <option value="23">Márgenes normales</option>
+    <option value="35">Márgenes anchos</option>
+  </select>
+  <i></i>
+  <label class="check"><input type="checkbox" checked={setup.numbers} onchange={(e) => configure({ numbers: e.currentTarget.checked })} />Números de página</label>
+  <input class="header" aria-label="Encabezado de página" placeholder="Encabezado de cada página" value={setup.header} oninput={(e) => configure({ header: e.currentTarget.value })} />
+  <i></i>
+  <ToolButton label="Esquema del documento" icon={ListTree} pressed={outline} onclick={() => (outline = !outline)} />
+{/snippet}
+
+{#snippet tableTools()}
+  <Popover label="Estilo de la tabla">
+    {#snippet trigger()}Estilo<ChevronDown size={12} />{/snippet}
+    {#snippet children(close)}
+      <div class="looks">
+        {#each looks as { label, look } (label)}
+          <button
+            onclick={() => {
+              close();
+              editor.chain().focus().updateAttributes("table", look).run();
+            }}
+          >
+            <table
+              data-borders={look.borders}
+              data-striped={look.striped ? "" : undefined}
+              style:--table-head={look.color ?? "var(--bg-active)"}
+              style:--table-stripe={look.color ? `color-mix(in srgb, ${look.color} 22%, transparent)` : "var(--bg-hover)"}
+            >
+              <tbody>
+                <tr>{#each { length: 3 }}<th></th>{/each}</tr>
+                {#each { length: 3 }}<tr>{#each { length: 3 }}<td></td>{/each}</tr>{/each}
+              </tbody>
+            </table>
+            {label}
+          </button>
+        {/each}
+      </div>
+    {/snippet}
+  </Popover>
+  <ColorPicker
+    label="Color de la tabla"
+    icon={PanelTop}
+    none="Gris"
+    value={look.color ?? null}
+    onchange={(color) => editor.chain().focus().updateAttributes("table", { color }).run()}
+  />
+  <select aria-label="Bordes" value={look.borders ?? "grid"} onchange={(e) => editor.chain().focus().updateAttributes("table", { borders: e.currentTarget.value }).run()}>
+    <option value="grid">Todos los bordes</option>
+    <option value="rows">Solo entre filas</option>
+    <option value="none">Sin bordes</option>
+  </select>
+  <label class="check">
+    <input type="checkbox" checked={!!look.striped} onchange={(e) => editor.chain().focus().updateAttributes("table", { striped: e.currentTarget.checked }).run()} />Filas alternas
+  </label>
+  <i></i>
+  <ColorPicker
+    label="Color de la celda"
+    icon={PaintBucket}
+    none="Sin color"
+    value={cell.background ?? null}
+    onchange={(color) => editor.chain().focus().setCellAttribute("background", color).run()}
+  />
+  <Menu
+    label="Posición del texto en la celda"
+    items={[
+      { label: "Texto arriba", onselect: () => editor.chain().focus().setCellAttribute("valign", null).run() },
+      { label: "Texto en el centro", onselect: () => editor.chain().focus().setCellAttribute("valign", "middle").run() },
+      { label: "Texto abajo", onselect: () => editor.chain().focus().setCellAttribute("valign", "bottom").run() },
+    ]}
+  >
+    {#snippet trigger()}<AlignVerticalJustifyCenter size={16} />{/snippet}
+  </Menu>
+  <i></i>
+  <ToolButton label="Fila de encabezado" icon={PanelTop} onclick={() => editor.chain().focus().toggleHeaderRow().run()} />
+  <ToolButton label="Columna de encabezado" icon={PanelLeft} onclick={() => editor.chain().focus().toggleHeaderColumn().run()} />
+  <ToolButton label="Combinar o dividir celdas" icon={TableCellsMerge} disabled={!live()?.can().mergeOrSplit()} onclick={() => editor.chain().focus().mergeOrSplit().run()} />
+  <ToolButton label="Igualar columnas" icon={Columns3} onclick={() => evenColumns(editor)} />
+  <ToolButton label="Ordenar de la A a la Z" icon={ArrowDownAZ} disabled={!live() || !canSort(editor)} onclick={() => sortRows(editor, false)} />
+  <ToolButton label="Ordenar de la Z a la A" icon={ArrowUpAZ} disabled={!live() || !canSort(editor)} onclick={() => sortRows(editor, true)} />
+  <i></i>
+  <ToolButton label="Eliminar tabla" icon={Trash2} onclick={() => editor.chain().focus().deleteTable().run()} />
+{/snippet}
 
 <EditorFrame {session} home="/writer">
   {#snippet actions()}
@@ -193,7 +520,7 @@
       label="Exportar"
       variant="secondary"
       items={[
-        { label: "PDF", onselect: () => save("pdf", () => renderPdf(toPdf(editor.getJSON(), title))) },
+        { label: "PDF", onselect: () => save("pdf", () => renderPdf(toPdf(editor.getJSON(), title, setup))) },
         {
           label: "Página web (.html)",
           onselect: () => save("html", () => new TextEncoder().encode(toHtmlFile(title, editor.getHTML()))),
@@ -204,89 +531,16 @@
     </Menu>
   {/snippet}
 
-  {#if live()}
-    {const table = $derived(live()?.isActive("table"))}
-    <div class="toolbar" role="toolbar" aria-label="Formato">
-      <ToolButton label="Deshacer" icon={Undo2} disabled={!live()?.can().undo()} onclick={() => editor.commands.undo()} />
-      <ToolButton label="Rehacer" icon={Redo2} disabled={!live()?.can().redo()} onclick={() => editor.commands.redo()} />
-      <i></i>
-      <select aria-label="Estilo" value={block} onchange={(e) => setBlock(e.currentTarget.value)}>
-        <option value="p">Texto</option>
-        <option value="h1">Título 1</option>
-        <option value="h2">Título 2</option>
-        <option value="h3">Título 3</option>
-      </select>
-      <select aria-label="Tamaño" value={fontSize} onchange={(e) => setSize(e.currentTarget.value)}>
-        <option value="">Auto</option>
-        {#each sizes as size (size)}<option value="{size}px">{size}</option>{/each}
-      </select>
-      <i></i>
-      <ToolButton label="Negrita (Ctrl+B)" icon={Bold} pressed={live()?.isActive("bold")} onclick={() => editor.chain().focus().toggleBold().run()} />
-      <ToolButton label="Cursiva (Ctrl+I)" icon={Italic} pressed={live()?.isActive("italic")} onclick={() => editor.chain().focus().toggleItalic().run()} />
-      <ToolButton label="Subrayado (Ctrl+U)" icon={Underline} pressed={live()?.isActive("underline")} onclick={() => editor.chain().focus().toggleUnderline().run()} />
-      <ToolButton label="Tachado" icon={Strikethrough} pressed={live()?.isActive("strike")} onclick={() => editor.chain().focus().toggleStrike().run()} />
-      <ColorPicker
-        label="Color del texto"
-        icon={Baseline}
-        colors={palette}
-        none="Color automático"
-        value={live()?.getAttributes("textStyle").color ?? null}
-        onchange={(c) => (c ? editor.chain().focus().setColor(c).run() : editor.chain().focus().unsetColor().run())}
-      />
-      <ColorPicker
-        label="Resaltado"
-        icon={Highlighter}
-        colors={softPalette}
-        none="Sin resaltar"
-        value={live()?.getAttributes("highlight").color ?? null}
-        onchange={(color) =>
-          color ? editor.chain().focus().setHighlight({ color }).run() : editor.chain().focus().unsetHighlight().run()}
-      />
-      <ToolButton label="Quitar formato" icon={RemoveFormatting} onclick={() => editor.chain().focus().unsetAllMarks().run()} />
-      <i></i>
-      {#each alignments as { value, label, icon } (value)}
-        <ToolButton
-          {label}
-          {icon}
-          pressed={value === "left"
-            ? !["center", "right", "justify"].some((a) => live()?.isActive({ textAlign: a }))
-            : live()?.isActive({ textAlign: value })}
-          onclick={() => editor.chain().focus().setTextAlign(value).run()}
-        />
-      {/each}
-      <i></i>
-      <ToolButton label="Lista" icon={List} pressed={live()?.isActive("bulletList")} onclick={() => editor.chain().focus().toggleBulletList().run()} />
-      <ToolButton label="Lista numerada" icon={ListOrdered} pressed={live()?.isActive("orderedList")} onclick={() => editor.chain().focus().toggleOrderedList().run()} />
-      <ToolButton label="Lista de tareas" icon={ListTodo} pressed={live()?.isActive("taskList")} onclick={() => editor.chain().focus().toggleTaskList().run()} />
-      <ToolButton label="Cita" icon={Quote} pressed={live()?.isActive("blockquote")} onclick={() => editor.chain().focus().toggleBlockquote().run()} />
-      <i></i>
-      <ToolButton label="Enlace (Ctrl+K)" icon={Link} pressed={live()?.isActive("link")} onclick={() => (link = editor.getAttributes("link").href ?? "")} />
-      <ToolButton label="Imagen" icon={ImageIcon} onclick={() => pickImage().then(insertImage)} />
-      <ToolButton label="Línea horizontal" icon={Minus} onclick={() => editor.chain().focus().setHorizontalRule().run()} />
-      {#if table}
-        <Menu
-          label="Tabla"
-          items={[
-            { label: "Añadir fila debajo", onselect: () => editor.chain().focus().addRowAfter().run() },
-            { label: "Añadir fila encima", onselect: () => editor.chain().focus().addRowBefore().run() },
-            { label: "Añadir columna a la derecha", onselect: () => editor.chain().focus().addColumnAfter().run() },
-            { label: "Añadir columna a la izquierda", onselect: () => editor.chain().focus().addColumnBefore().run() },
-            { label: "Combinar o dividir celdas", onselect: () => editor.chain().focus().mergeOrSplit().run(), disabled: !live()?.can().mergeOrSplit() },
-            { label: "Fila de encabezado", onselect: () => editor.chain().focus().toggleHeaderRow().run() },
-            { label: "Eliminar fila", onselect: () => editor.chain().focus().deleteRow().run() },
-            { label: "Eliminar columna", onselect: () => editor.chain().focus().deleteColumn().run() },
-            { label: "Eliminar tabla", onselect: () => editor.chain().focus().deleteTable().run() },
-          ]}
-        >
-          {#snippet trigger()}<Table size={16} /><ChevronDown size={12} />{/snippet}
-        </Menu>
-      {:else}
-        <ToolButton label="Tabla" icon={Table} onclick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />
-      {/if}
-      <i></i>
-      <ToolButton label="Buscar y reemplazar (Ctrl+F)" icon={Search} pressed={!!find} onclick={() => (find = find ? null : { search: "", replace: "" })} />
-    </div>
-  {/if}
+  <Ribbon
+    accent="var(--app-writer)"
+    {fixed}
+    tabs={[
+      { label: "Inicio", tools: homeTools },
+      { label: "Insertar", tools: insertTools },
+      { label: "Página", tools: pageTools },
+      ...(inTable ? [{ label: "Tabla", tools: tableTools, contextual: true }] : []),
+    ]}
+  />
 
   {#if find}
     <form
@@ -309,9 +563,36 @@
     </form>
   {/if}
 
-  <div class="scroll"><div class="page" bind:this={element}></div></div>
+  <div class="work">
+    {#if outline}
+      <nav aria-label="Esquema">
+        {#each headings as { text, level, pos } (pos)}
+          <button style:padding-left="{8 + (level - 1) * 12}px" onclick={() => jump(pos)}>{text || "Sin texto"}</button>
+        {:else}
+          <p>Los títulos del documento aparecerán aquí.</p>
+        {/each}
+      </nav>
+    {/if}
+    <div class="scroll">
+      <div class="page" bind:this={page} style:--page-width="{setup.landscape ? 1080 : setup.size === "A5" ? 620 : 816}px" {oncontextmenu} role="none">
+        <div bind:this={element}></div>
+        {#if live() && page}
+          <TableHandles
+            editor={live()!}
+            {revision}
+            {page}
+            onmenu={(e, axis) => {
+              const { left, bottom } = (e.currentTarget as HTMLElement).getBoundingClientRect();
+              menu = { x: left, y: bottom + 4, items: axis === "row" ? rowItems() : columnItems() };
+            }}
+          />
+        {/if}
+      </div>
+    </div>
+  </div>
   <footer>{live()?.storage.characterCount.words() ?? 0} palabras</footer>
 </EditorFrame>
+<ContextMenu bind:menu />
 
 {#if link !== null}
   <Dialog title="Enlace" onclose={() => (link = null)}>
@@ -327,31 +608,21 @@
 {/if}
 
 <style>
-  .toolbar,
   .find {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 2px;
+    gap: 6px;
     padding: 5px var(--space-3);
     border-bottom: 1px solid var(--border);
-  }
-  .find {
-    gap: 6px;
   }
   .find span {
     min-width: 84px;
     font-size: var(--text-xs);
     color: var(--text-muted);
   }
-  i {
-    width: 1px;
-    height: 18px;
-    margin: 0 5px;
-    background: var(--border);
-  }
-  select,
-  .find input {
+  .find input,
+  .header {
     height: 28px;
     padding: 0 6px;
     border: 1px solid var(--border);
@@ -360,14 +631,99 @@
     font-size: var(--text-sm);
     color: inherit;
   }
+  .header {
+    width: 200px;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 6px;
+    font-size: var(--text-sm);
+  }
+  .symbols {
+    display: grid;
+    grid-template-columns: repeat(9, 28px);
+    padding: 4px;
+  }
+  .symbols button {
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    font-size: var(--text-lg);
+  }
+  .symbols button:hover,
+  .looks button:hover,
+  nav button:hover {
+    background: var(--bg-hover);
+  }
+  .looks {
+    display: grid;
+    grid-template-columns: repeat(4, 84px);
+    gap: 4px;
+    padding: 4px;
+  }
+  .looks button {
+    display: grid;
+    gap: 6px;
+    justify-items: center;
+    padding: 8px 4px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    font-size: var(--text-xs);
+  }
+  .looks table {
+    width: 64px;
+  }
+  .looks :is(td, th) {
+    height: 10px;
+    padding: 0;
+  }
+  .work {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 210px;
+    padding: var(--space-3) var(--space-2);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+  }
+  nav button {
+    flex: none;
+    height: 28px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  nav p {
+    padding: 0 8px;
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+  }
   .scroll {
     flex: 1;
+    min-width: 0;
     min-height: 0;
     overflow-y: auto;
     background: var(--bg-sidebar);
   }
   .page {
-    width: min(816px, 100% - 32px);
+    position: relative;
+    width: min(var(--page-width), 100% - 32px);
     min-height: calc(100% - 48px);
     margin: 24px auto;
     padding: clamp(24px, 6vw, 72px);
@@ -490,23 +846,31 @@
     .ProseMirror-selectednode {
       outline: 2px solid var(--focus);
     }
+    /* The looks come from tableCss. These are its defaults in this theme, and the room for the handles. */
     table {
-      width: 100%;
-      margin: 0 0 0.8em;
-      border-collapse: collapse;
+      --table-line: var(--border-strong);
+      --table-head: var(--bg-hover);
+      --table-stripe: var(--bg-hover);
+      margin: 1.3em 0 1.7em;
       table-layout: fixed;
     }
     td,
     th {
       position: relative;
-      padding: 6px 10px;
-      border: 1px solid var(--border-strong);
-      text-align: left;
-      vertical-align: top;
     }
-    th {
-      background: var(--bg-hover);
-      font-weight: 600;
+    [data-page-break] {
+      height: 0;
+      margin: 1.6em 0;
+      border-top: 1px dashed var(--border-strong);
+      font-size: var(--text-xs);
+      line-height: 0;
+      color: var(--text-muted);
+      text-align: center;
+    }
+    [data-page-break]::before {
+      padding: 0 10px;
+      background: var(--bg);
+      content: "Salto de página";
     }
     td p:last-child,
     th p:last-child {

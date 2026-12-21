@@ -9,7 +9,7 @@
   import PaintBucket from "@lucide/svelte/icons/paint-bucket";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import Button from "$lib/design-system/Button.svelte";
-  import ColorPicker, { palette, softPalette } from "$lib/design-system/ColorPicker.svelte";
+  import ColorPicker from "$lib/design-system/ColorPicker.svelte";
   import ToolButton from "$lib/design-system/ToolButton.svelte";
   import { nameOf, toHex } from "./page";
 
@@ -39,7 +39,6 @@
   const style = $derived(shown && getComputedStyle(shown));
   const first = $derived(revision >= 0 && !target?.previousElementSibling);
   const last = $derived(revision >= 0 && !target?.nextElementSibling);
-  const colors = [...palette, ...softPalette];
   const number = (value: string | undefined) => Math.round(parseFloat(value ?? "0") || 0);
   const align = $derived(style?.textAlign.replace("start", "left") ?? "left");
   const link = $derived(target?.closest("a") ?? null);
@@ -130,8 +129,8 @@
       </label>
     {/if}
     <div class="row">
-      <ColorPicker label="Color del texto" icon={Baseline} {colors} none="Color del sitio" value={style ? toHex(style.color) : null} onchange={(c) => set("color", c)} />
-      <ColorPicker label="Color de fondo" icon={PaintBucket} {colors} none="Fondo del sitio" value={style ? toHex(style.backgroundColor) : null} onchange={(c) => set("background", c)} />
+      <ColorPicker label="Color del texto" icon={Baseline} none="Color del sitio" value={style ? toHex(style.color) : null} onchange={(c) => set("color", c)} />
+      <ColorPicker label="Color de fondo" icon={PaintBucket} none="Fondo del sitio" value={style ? toHex(style.backgroundColor) : null} onchange={(c) => set("background", c)} />
       <ToolButton label="Alinear a la izquierda" icon={AlignLeft} pressed={align === "left"} onclick={() => set("text-align", "left")} />
       <ToolButton label="Centrar" icon={AlignCenter} pressed={align === "center"} onclick={() => set("text-align", "center")} />
       <ToolButton label="Alinear a la derecha" icon={AlignRight} pressed={align === "right"} onclick={() => set("text-align", "right")} />

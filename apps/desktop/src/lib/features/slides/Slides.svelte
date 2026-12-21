@@ -33,7 +33,7 @@
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import Wallpaper from "@lucide/svelte/icons/wallpaper";
   import Button from "$lib/design-system/Button.svelte";
-  import ColorPicker, { palette, softPalette } from "$lib/design-system/ColorPicker.svelte";
+  import ColorPicker from "$lib/design-system/ColorPicker.svelte";
   import Menu from "$lib/design-system/Menu.svelte";
   import Popover from "$lib/design-system/Popover.svelte";
   import { toast, toastError } from "$lib/design-system/toast.svelte";
@@ -219,12 +219,7 @@
     { role: "soft", label: "Color suave del tema" },
     { role: "background", label: "Fondo del tema" },
   ];
-  /** Colors of the theme first, then the fixed ones. */
-  const colors = $derived.by(() => {
-    const own = roles.map(({ role, label }) => ({ value: hex(role, deck.theme) as string, label }));
-    const fixed = [...palette, ...softPalette].filter((c) => !own.some((o) => o.value === c.value));
-    return [...own, ...fixed];
-  });
+  const own = $derived(roles.map(({ role, label }) => ({ value: hex(role, deck.theme), label })));
   const toColor = (value: string | null) =>
     value === null ? null : (roles.find(({ role }) => hex(role, deck.theme) === value)?.role ?? (value as Color));
   const swatch = (color: Color | null | undefined) => (color ? hex(color, deck.theme) : null);
@@ -355,7 +350,7 @@
         <ToolButton label="Negrita" icon={Bold} pressed={texts[0].bold} onclick={() => patch({ bold: !texts[0].bold })} />
         <ToolButton label="Cursiva" icon={Italic} pressed={texts[0].italic} onclick={() => patch({ italic: !texts[0].italic })} />
         <ToolButton label="Viñetas" icon={List} pressed={texts[0].bullets} onclick={() => patch({ bullets: !texts[0].bullets })} />
-        <ColorPicker label="Color del texto" icon={Baseline} {colors} value={swatch(texts[0].color)} onchange={(c) => patch({ color: toColor(c) ?? "text" })} />
+        <ColorPicker label="Color del texto" icon={Baseline} {own} value={swatch(texts[0].color)} onchange={(c) => patch({ color: toColor(c) ?? "text" })} />
         <ToolButton label="Alinear a la izquierda" icon={AlignLeft} pressed={texts[0].align === "left"} onclick={() => patch({ align: "left" })} />
         <ToolButton label="Centrar" icon={AlignCenter} pressed={texts[0].align === "center"} onclick={() => patch({ align: "center" })} />
         <ToolButton label="Alinear a la derecha" icon={AlignRight} pressed={texts[0].align === "right"} onclick={() => patch({ align: "right" })} />
@@ -376,7 +371,7 @@
           <ColorPicker
             label="Relleno"
             icon={PaintBucket}
-            {colors}
+            {own}
             none="Sin relleno"
             value={swatch(texts[0].fill)}
             onchange={(c) =>
@@ -393,7 +388,7 @@
           <ColorPicker
             label="Línea"
             icon={PencilLine}
-            {colors}
+            {own}
             none={texts.length ? "Sin línea" : undefined}
             value={swatch(boxes[0].stroke)}
             onchange={(c) => patch({ stroke: toColor(c) })}
@@ -447,7 +442,7 @@
       <ColorPicker
         label="Fondo de la diapositiva"
         icon={Wallpaper}
-        {colors}
+        {own}
         value={swatch(slide.background)}
         onchange={(c) => changeSlide({ background: toColor(c) ?? "background" })}
       />

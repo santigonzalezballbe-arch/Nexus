@@ -48,7 +48,7 @@ test("changes the style, the link and the order of what is selected", async () =
   await app.fill("aside .href", "https://ejemplo.com");
   await saved('href="https://ejemplo.com"');
   await app.click("aside button", "Color de fondo");
-  await app.click("[popover] button", "Violeta");
+  await app.click("[popover] button[aria-label=Violeta]");
   await page(() => app.until(() => getComputedStyle(document.querySelector(".boton")).backgroundColor === "rgb(109, 75, 195)"));
   await app.click("aside button", "Subir");
   await eventually(() => assert.ok(read().indexOf('class="boton"') < read().indexOf("Explica en una frase")));
