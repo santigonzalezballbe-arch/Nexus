@@ -1,0 +1,9 @@
+node_modules/
+target/
+build/
+.svelte-kit/
+gen/schemas/
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
