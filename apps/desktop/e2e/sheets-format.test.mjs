@@ -17,8 +17,6 @@ before(async () => {
       await app.type(cell);
       await app.press(i < 2 ? "Tab" : "Enter");
     }
-    await app.press("ArrowLeft");
-    await app.press("ArrowLeft");
   }
   await app.see(".cell", "18");
 });

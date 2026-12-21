@@ -278,7 +278,10 @@
 
   const clamp = (n: number, max: number) => Math.max(0, Math.min(max - 1, n));
 
+  /** Column where a row began to be filled with Tab, until the selection moves in another way. */
+  let rowStart: number | null = null;
   function select(row: number, col: number, extend = false) {
+    rowStart = null;
     const m = extend ? undefined : mergeAt(clamp(row, MAX_ROWS), clamp(col, MAX_COLS));
     const to = { row: m?.top ?? clamp(row, MAX_ROWS), col: m?.left ?? clamp(col, MAX_COLS) };
     if (extend) corner = to;
@@ -353,6 +356,14 @@
     if (rows || cols) move(rows, cols);
     else input?.focus({ preventScroll: true });
   }
+
+  function tab(by: 1 | -1) {
+    const from = rowStart ?? active.col;
+    commit(0, by);
+    rowStart = from;
+  }
+  /** After filling a row with Tab, goes to the start of the next one. */
+  const enter = (by: 1 | -1) => commit(by, by > 0 && rowStart !== null ? rowStart - active.col : 0);
 
   function cancel() {
     editing = null;
@@ -584,8 +595,8 @@
         accept(help.list[Math.min(marked, help.list.length - 1)].name);
         return e.preventDefault();
       }
-      if (key === "Enter" && !e.altKey) commit(e.shiftKey ? -1 : 1);
-      else if (key === "Tab") commit(0, e.shiftKey ? -1 : 1);
+      if (key === "Enter" && !e.altKey) enter(e.shiftKey ? -1 : 1);
+      else if (key === "Tab") tab(e.shiftKey ? -1 : 1);
       else if (key === "Escape") cancel();
       else return;
       return e.preventDefault();
@@ -599,8 +610,8 @@
       PageDown: () => (mod ? switchTo(Math.min((book?.sheets.length ?? 1) - 1, sheet + 1)) : move(page, 0, e.shiftKey)),
       Home: () => select(mod ? 0 : corner.row, 0, e.shiftKey),
       End: () => select(mod ? (info?.rows ?? 0) : corner.row, info?.cols ?? 0, e.shiftKey),
-      Enter: () => move(e.shiftKey ? -1 : 1, 0),
-      Tab: () => move(0, e.shiftKey ? -1 : 1),
+      Enter: () => enter(e.shiftKey ? -1 : 1),
+      Tab: () => tab(e.shiftKey ? -1 : 1),
       F2: () => edit(current?.raw ?? ""),
       Delete: () => run({ type: "clear", sheet, range: selection }),
       Backspace: () => run({ type: "clear", sheet, range: selection }),

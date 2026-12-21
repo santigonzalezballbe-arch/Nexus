@@ -35,7 +35,6 @@ const enter = async (rows) => {
       await app.type(cell);
       await app.press(i < row.length - 1 ? "Tab" : "Enter");
     }
-    for (let i = 1; i < row.length; i++) await app.press("ArrowLeft");
   }
 };
 

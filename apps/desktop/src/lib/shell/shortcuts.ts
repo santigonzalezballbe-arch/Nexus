@@ -47,6 +47,7 @@ export const shortcuts: { title: string; href?: string; keys: Shortcut[] }[] = [
     keys: [
       ...editing,
       ["F2", "Editar la celda"],
+      ["Tab, y al final Intro", "Rellenar una fila y empezar la siguiente"],
       ["Alt+=", "Sumar"],
       ["Ctrl+flechas", "Ir al borde de los datos"],
       ["Mayús+flechas", "Ampliar la selección"],

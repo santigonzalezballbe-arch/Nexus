@@ -4,11 +4,13 @@ An offline-first desktop office suite: Writer, Sheets, Slides, Files, Calendar a
 
 - **No accounts, no cloud, no Nexus servers.** Documents live in your folders; app data lives in a local SQLite database.
 - **Lightweight:** Rust core, Tauri 2 shell (uses the system webview instead of bundling Chromium), Svelte 5 UI.
-- **AI (planned):** circle what you don't like and a commercial AI provider you connect edits only that part, as tracked changes.
+- **AI only if you connect it:** circle what you don't like, and Claude, OpenAI or Gemini, with your own API key, proposes a change to that part. You accept or discard it, and it learns from that.
 
 ## Status
 
-Milestones 1 to 9 are done. The app opens on a dashboard with quick create and recent items. Files manages `Documents/Nexus Office` and any folder you add. Settings has the theme and backup and restore of `nexus.db`. Writer edits `.nxdoc` files (JSON) with autosave, imports `.docx`, `.html`, `.txt` and `.md`, and exports PDF and HTML. Sheets edits `.nxsheet` files (JSON) with formulas (Spanish or English names), charts, filters and several sheets, imports `.xlsx`, `.ods` and `.csv`, and exports `.xlsx`. Slides edits `.nxslides` files (JSON) with layouts, themes, shapes, images and speaker notes, presents full screen, and exports PDF and `.pptx`. Calendar keeps events, repetitions, reminders and tasks in `nexus.db`, with month, week and day views; reminders need the app to be open. Sites edits folders with `.html` and `.css` files, by clicking on the page or in the code, and never runs the scripts of a page.
+Milestones 1 to 10 are done. The app opens on a dashboard with quick create and recent items. Files manages `Documents/Nexus Office` and any folder you add. Settings has the theme and backup and restore of `nexus.db`. Writer edits `.nxdoc` files (JSON) with autosave, imports `.docx`, `.html`, `.txt` and `.md`, and exports PDF, Word and HTML. Sheets edits `.nxsheet` files (JSON) with formulas (Spanish or English names), charts, filters, table styles, joined cells, frozen panes and several sheets, imports `.xlsx`, `.ods` and `.csv`, and exports `.xlsx`. Slides edits `.nxslides` files (JSON) with layouts, themes, shapes, tables, images and speaker notes, presents full screen, and exports PDF and `.pptx`. Calendar keeps events, repetitions, reminders and tasks in `nexus.db`, with month, week and day views; reminders need the app to be open. Sites edits folders with `.html` and `.css` files, by clicking on the page or in the code, and never runs the scripts of a page. F1 lists the shortcuts of every app, and Ctrl+K finds files and actions.
+
+Ctrl+J in Writer, Slides and Sites circles a part of the document, to change it by hand or ask the AI. A proposal is shown in place, and saved only when it is accepted. The API key lives in the keychain of the system. A request sends the circled part, some text around it (in Sites, the style sheets too) and the last answers of the user to earlier proposals.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -22,7 +24,7 @@ Milestones 1 to 9 are done. The app opens on a dashboard with quick create and r
 | 7 | Nexus Slides | Done |
 | 8 | Nexus Calendar | Done |
 | 9 | Nexus Sites | Done |
-| 10 | Circle-to-edit with AI | Next |
+| 10 | Circle-to-edit with AI | Done |
 
 ## Layout
 
@@ -31,13 +33,15 @@ crates/nexus-core/     spreadsheet model and formula engine, no dependency on Ta
 apps/desktop/          Tauri app
   src/                 Svelte 5 + TypeScript UI (SvelteKit, static SPA)
     lib/design-system/ tokens.css (colors, type, spacing) and base components
-    lib/shell/         sidebar and dashboard parts
+    lib/shell/         sidebar, dashboard parts, shortcuts and command palette
+    lib/ai/            circle and edit: the drawing, the panel and the connection; each app has a circle.ts
     lib/ipc.ts         typed wrappers around the Tauri commands
   src-tauri/src/       Rust backend: lib.rs (commands), db.rs (SQLite + migrations),
                        library.rs (file operations), files.rs (their commands),
                        sheets.rs (spreadsheet commands), excel.rs (.xlsx, .ods, .csv),
                        calendar.rs (events, tasks and reminders),
-                       sites.rs (web pages and the nxsite: scheme for their images and styles)
+                       sites.rs (web pages and the nxsite: scheme for their images and styles),
+                       ai.rs (requests to Claude, OpenAI and Gemini)
   e2e/                 tests that drive the real app window (Linux)
 docs/adr/              Architecture decision records
 ```
