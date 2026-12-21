@@ -4,9 +4,10 @@ name: Installers
 on:
   pull_request:
 
+# A new push waits for the running build, so there is always a finished one to download.
 concurrency:
   group: installers-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read

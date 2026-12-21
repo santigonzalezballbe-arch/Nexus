@@ -13,6 +13,7 @@
   const tiles: { kind: ipc.NewItemKind; label: string; detail: string; title: string }[] = [
     { kind: "document", label: "Documento", detail: "Nexus Writer", title: "Nuevo documento" },
     { kind: "sheet", label: "Hoja de cálculo", detail: "Nexus Sheets", title: "Nueva hoja de cálculo" },
+    { kind: "slides", label: "Presentación", detail: "Nexus Slides", title: "Nueva presentación" },
     { kind: "folder", label: "Carpeta", detail: "En tus documentos", title: "Nueva carpeta" },
   ];
 

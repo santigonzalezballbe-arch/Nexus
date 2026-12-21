@@ -1,0 +1,725 @@
+<script lang="ts" module>
+  import type { Element } from "./deck";
+
+  /** Copied elements, kept to paste them into other presentations too. */
+  let copied: Element[] = [];
+</script>
+
+<script lang="ts">
+  import AlignCenter from "@lucide/svelte/icons/align-center";
+  import AlignLeft from "@lucide/svelte/icons/align-left";
+  import AlignRight from "@lucide/svelte/icons/align-right";
+  import AlignVerticalJustifyCenter from "@lucide/svelte/icons/align-vertical-justify-center";
+  import ArrowDown from "@lucide/svelte/icons/arrow-down";
+  import ArrowUp from "@lucide/svelte/icons/arrow-up";
+  import Baseline from "@lucide/svelte/icons/baseline";
+  import Bold from "@lucide/svelte/icons/bold";
+  import Copy from "@lucide/svelte/icons/copy";
+  import Download from "@lucide/svelte/icons/download";
+  import ImageIcon from "@lucide/svelte/icons/image";
+  import Italic from "@lucide/svelte/icons/italic";
+  import Layers from "@lucide/svelte/icons/layers";
+  import List from "@lucide/svelte/icons/list";
+  import Move from "@lucide/svelte/icons/move";
+  import PaintBucket from "@lucide/svelte/icons/paint-bucket";
+  import Palette from "@lucide/svelte/icons/palette";
+  import PencilLine from "@lucide/svelte/icons/pencil-line";
+  import Play from "@lucide/svelte/icons/play";
+  import Plus from "@lucide/svelte/icons/plus";
+  import Redo2 from "@lucide/svelte/icons/redo-2";
+  import Shapes from "@lucide/svelte/icons/shapes";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
+  import Type from "@lucide/svelte/icons/type";
+  import Undo2 from "@lucide/svelte/icons/undo-2";
+  import Wallpaper from "@lucide/svelte/icons/wallpaper";
+  import Button from "$lib/design-system/Button.svelte";
+  import ColorPicker, { palette, softPalette } from "$lib/design-system/ColorPicker.svelte";
+  import Menu from "$lib/design-system/Menu.svelte";
+  import Popover from "$lib/design-system/Popover.svelte";
+  import { toast, toastError } from "$lib/design-system/toast.svelte";
+  import ToolButton from "$lib/design-system/ToolButton.svelte";
+  import EditorFrame from "$lib/documents/EditorFrame.svelte";
+  import { pickImage, toDataUrl } from "$lib/documents/images";
+  import { renderPdf } from "$lib/documents/pdf";
+  import type { DocumentSession } from "$lib/documents/session.svelte";
+  import { exportFile } from "$lib/ipc";
+  import { openItem } from "$lib/open";
+  import {
+    box,
+    copyElement,
+    copySlide,
+    HEIGHT,
+    hex,
+    isLine,
+    layouts,
+    newId,
+    newSlide,
+    parse,
+    serialize,
+    themes,
+    WIDTH,
+    type Box,
+    type Color,
+    type Deck,
+    type Role,
+    type Shape,
+    type Slide,
+    type ThemeId,
+  } from "./deck";
+  import { toPdf, toPptx } from "./export";
+  import Present from "./Present.svelte";
+  import SlideView from "./SlideView.svelte";
+  import Stage from "./Stage.svelte";
+
+  let { session }: { session: DocumentSession } = $props();
+
+  // Decks are never modified in place, so undo only keeps references to the old ones.
+  // svelte-ignore state_referenced_locally
+  let deck = $state.raw(parse(session.content));
+  let past = $state.raw<Deck[]>([]);
+  let future = $state.raw<Deck[]>([]);
+  let index = $state(0);
+  let selected = $state.raw<string[]>([]);
+  let editing = $state<string | null>(null);
+  let presenting = $state(false);
+  let dragged = $state<number | null>(null);
+  let over = $state<number | null>(null);
+
+  // svelte-ignore state_referenced_locally
+  session.serialize = () => serialize(deck);
+
+  const slide = $derived(deck.slides[Math.min(index, deck.slides.length - 1)]);
+  const picked = $derived(slide.elements.filter((e) => selected.includes(e.id)));
+  const boxes = $derived(picked.filter((e) => e.type === "box"));
+  const texts = $derived(boxes.filter((e) => !isLine(e)));
+
+  let group = { key: "", at: 0 };
+  /** Changes with the same key in a row, such as typing, are undone together. */
+  function change(next: Deck, key = "") {
+    const now = Date.now();
+    if (!key || key !== group.key || now - group.at > 1500) past = [...past.slice(-199), deck];
+    group = { key, at: now };
+    future = [];
+    deck = next;
+    session.changed();
+  }
+  function travel(from: Deck[], back: boolean) {
+    const target = from.at(-1);
+    if (!target) return;
+    if (back) [past, future] = [past.slice(0, -1), [...future, deck]];
+    else [past, future] = [[...past, deck], future.slice(0, -1)];
+    group = { key: "", at: 0 };
+    // Goes to the slide that changed.
+    const changed = target.slides.findIndex((s, i) => s !== deck.slides[i]);
+    deck = target;
+    editing = null;
+    if (changed >= 0) index = changed;
+    index = Math.min(index, target.slides.length - 1);
+    session.changed();
+  }
+  const undo = () => travel(past, true);
+  const redo = () => travel(future, false);
+
+  const changeSlide = (values: Partial<Slide>, key?: string) =>
+    change({ ...deck, slides: deck.slides.map((s) => (s === slide ? { ...s, ...values } : s)) }, key);
+  const setElements = (elements: Element[], key?: string) => changeSlide({ elements }, key);
+  const patch = (values: Partial<Box>) =>
+    setElements(slide.elements.map((e) => (selected.includes(e.id) && e.type === "box" ? { ...e, ...values } : e)));
+
+  function add(...elements: Element[]) {
+    setElements([...slide.elements, ...elements]);
+    editing = null;
+    selected = elements.map((e) => e.id);
+  }
+  function remove() {
+    setElements(slide.elements.filter((e) => !selected.includes(e.id)));
+    selected = [];
+    editing = null;
+  }
+  const duplicate = () => add(...picked.map((e) => copyElement(e, 16)));
+  function reorder(front: boolean) {
+    const rest = slide.elements.filter((e) => !selected.includes(e.id));
+    setElements(front ? [...rest, ...picked] : [...picked, ...rest]);
+  }
+  /** Moves each selected element to an edge or the center of the slide. */
+  function place(values: (e: Element) => Partial<Element>) {
+    setElements(slide.elements.map((e) => (selected.includes(e.id) ? ({ ...e, ...values(e) } as Element) : e)));
+  }
+  const nudge = (x: number, y: number) =>
+    setElements(
+      slide.elements.map((e) => (selected.includes(e.id) ? { ...e, x: e.x + x, y: e.y + y } : e)),
+      "nudge",
+    );
+
+  function select(i: number) {
+    index = Math.max(0, Math.min(deck.slides.length - 1, i));
+    selected = [];
+    editing = null;
+    requestAnimationFrame(() =>
+      document.querySelector(".thumbnails [aria-current]")?.scrollIntoView({ block: "nearest" }),
+    );
+  }
+  function insertSlide(s: Slide, at = index + 1) {
+    change({ ...deck, slides: deck.slides.toSpliced(at, 0, s) });
+    select(at);
+  }
+  function deleteSlide(i: number) {
+    const slides = deck.slides.toSpliced(i, 1);
+    change({ ...deck, slides: slides.length ? slides : [newSlide([])] });
+    select(i < index ? index - 1 : index);
+  }
+  function moveSlide(from: number, to: number) {
+    if (from === to || to < 0 || to >= deck.slides.length) return;
+    const moved = deck.slides[from];
+    change({ ...deck, slides: deck.slides.toSpliced(from, 1).toSpliced(to, 0, moved) });
+    select(to);
+  }
+
+  function addText() {
+    const text = box({ x: 330, y: 230, w: 300, h: 80, placeholder: "Texto" });
+    add(text);
+    editing = text.id;
+  }
+  const shapes: { shape: Shape; label: string }[] = [
+    { shape: "rect", label: "Rectángulo" },
+    { shape: "round", label: "Rectángulo redondeado" },
+    { shape: "ellipse", label: "Elipse" },
+    { shape: "triangle", label: "Triángulo" },
+    { shape: "diamond", label: "Rombo" },
+    { shape: "arrow", label: "Flecha gruesa" },
+    { shape: "line", label: "Línea" },
+    { shape: "pointer", label: "Flecha" },
+  ];
+  function addShape(shape: Shape) {
+    const line = shape === "line" || shape === "pointer";
+    add(
+      line
+        ? box({ x: 340, y: 270, w: 280, h: 0, shape, stroke: "text" })
+        : box({ x: 380, y: 190, w: 200, h: 160, shape, fill: "accent", color: "background", align: "center", valign: "middle" }),
+    );
+  }
+  async function addImages(files: Iterable<File>, x = WIDTH / 2, y = HEIGHT / 2) {
+    try {
+      for (const file of files) {
+        if (!file.type.startsWith("image/")) continue;
+        const { src, width, height } = await toDataUrl(file);
+        const scale = Math.min(1, 640 / width, 400 / height);
+        const [w, h] = [Math.round(width * scale), Math.round(height * scale)];
+        add({ id: newId(), type: "image", src, alt: file.name, x: Math.round(x - w / 2), y: Math.round(y - h / 2), w, h });
+      }
+    } catch (e) {
+      toastError(e);
+    }
+  }
+
+  const roles: { role: Role; label: string }[] = [
+    { role: "text", label: "Texto del tema" },
+    { role: "muted", label: "Texto secundario del tema" },
+    { role: "accent", label: "Color principal del tema" },
+    { role: "soft", label: "Color suave del tema" },
+    { role: "background", label: "Fondo del tema" },
+  ];
+  /** Colors of the theme first, then the fixed ones. */
+  const colors = $derived.by(() => {
+    const own = roles.map(({ role, label }) => ({ value: hex(role, deck.theme) as string, label }));
+    const fixed = [...palette, ...softPalette].filter((c) => !own.some((o) => o.value === c.value));
+    return [...own, ...fixed];
+  });
+  const toColor = (value: string | null) =>
+    value === null ? null : (roles.find(({ role }) => hex(role, deck.theme) === value)?.role ?? (value as Color));
+  const swatch = (color: Color | null | undefined) => (color ? hex(color, deck.theme) : null);
+
+  const sizes = [12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72, 96, 128];
+  const size = $derived(texts[0]?.size ?? 24);
+
+  const title = $derived(session.item.name.replace(/\.nxslides$/, ""));
+  async function save(extension: string, content: () => Promise<Uint8Array>) {
+    try {
+      const saved = await exportFile(`${title}.${extension}`, await content());
+      if (saved) toast(`«${saved.name}» exportado`, { label: "Abrir", run: () => openItem(saved).catch(toastError) });
+    } catch (e) {
+      toastError(e);
+    }
+  }
+
+  function present(from: number) {
+    editing = null;
+    index = from;
+    presenting = true;
+  }
+
+  let pasting: ReturnType<typeof setTimeout> | undefined;
+  function onpaste(e: ClipboardEvent) {
+    const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+    if (presenting || !files.length) return;
+    // An image from another program wins over elements copied here.
+    clearTimeout(pasting);
+    e.preventDefault();
+    addImages(files);
+  }
+
+  const typing = (target: EventTarget | null) =>
+    target instanceof HTMLElement && (target.isContentEditable || !!target.closest("input, textarea, select, dialog, [popover]"));
+
+  function onkeydown(e: KeyboardEvent) {
+    if (presenting) return;
+    if (e.key === "F5") {
+      e.preventDefault();
+      return present(e.shiftKey ? index : 0);
+    }
+    if (e.key === "Escape" && editing) return void (editing = null);
+    if (typing(e.target)) return;
+    const step = e.shiftKey ? 10 : 1;
+    const actions: Record<string, (() => void) | false> =
+      e.ctrlKey || e.metaKey
+        ? {
+            z: e.shiftKey ? redo : undo,
+            y: redo,
+            a: () => (selected = slide.elements.map((s) => s.id)),
+            d: picked.length ? duplicate : () => insertSlide(copySlide(slide)),
+            c: picked.length > 0 && (() => (copied = picked)),
+            x:
+              picked.length > 0 &&
+              (() => {
+                copied = picked;
+                remove();
+              }),
+          }
+        : picked.length
+          ? {
+              delete: remove,
+              backspace: remove,
+              escape: () => (selected = []),
+              enter: texts.length === 1 && (() => (editing = texts[0].id)),
+              arrowleft: () => nudge(-step, 0),
+              arrowright: () => nudge(step, 0),
+              arrowup: () => nudge(0, -step),
+              arrowdown: () => nudge(0, step),
+            }
+          : {
+              arrowup: () => select(index - 1),
+              arrowdown: () => select(index + 1),
+              pageup: () => select(index - 1),
+              pagedown: () => select(index + 1),
+              delete: () => deleteSlide(index),
+            };
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") {
+      // Not prevented, so that the paste event brings images from other programs.
+      clearTimeout(pasting);
+      pasting = setTimeout(() => copied.length && add(...copied.map((c) => copyElement(c, 16))), 30);
+      return;
+    }
+    // On a button, these keys are for the button.
+    if (e.key === "Enter" && (e.target as HTMLElement).closest?.("button, a")) return;
+    const action = actions[e.key.toLowerCase()];
+    if (!action) return;
+    e.preventDefault();
+    action();
+  }
+</script>
+
+<svelte:window {onkeydown} {onpaste} />
+
+<EditorFrame {session} home="/slides">
+  {#snippet actions()}
+    <Menu
+      label="Exportar"
+      variant="secondary"
+      items={[
+        { label: "PDF", onselect: () => save("pdf", () => renderPdf(toPdf(deck, title))) },
+        { label: "PowerPoint (.pptx)", onselect: () => save("pptx", () => toPptx(deck, title)) },
+      ]}
+    >
+      {#snippet trigger()}<Download size={15} />Exportar{/snippet}
+    </Menu>
+    <Button variant="primary" title="Presentar desde esta diapositiva (Mayús+F5)" onclick={() => present(index)}>
+      <Play size={14} />Presentar
+    </Button>
+  {/snippet}
+
+  <div class="toolbar" role="toolbar" aria-label="Herramientas">
+    <ToolButton label="Deshacer" icon={Undo2} disabled={!past.length} onclick={undo} />
+    <ToolButton label="Rehacer" icon={Redo2} disabled={!future.length} onclick={redo} />
+    <i></i>
+    <ToolButton label="Texto" icon={Type} onclick={addText} />
+    <Menu label="Formas" items={shapes.map(({ shape, label }) => ({ label, onselect: () => addShape(shape) }))}>
+      {#snippet trigger()}<Shapes size={16} />{/snippet}
+    </Menu>
+    <ToolButton label="Imagen" icon={ImageIcon} onclick={() => pickImage().then((f) => f && addImages([f]))} />
+    <i></i>
+    {#if picked.length}
+      {#if texts.length}
+        <select aria-label="Tamaño del texto" value={size} onchange={(e) => patch({ size: Number(e.currentTarget.value) })}>
+          {#each sizes.includes(size) ? sizes : [...sizes, size].sort((a, b) => a - b) as s (s)}<option value={s}>{s}</option>{/each}
+        </select>
+        <ToolButton label="Negrita" icon={Bold} pressed={texts[0].bold} onclick={() => patch({ bold: !texts[0].bold })} />
+        <ToolButton label="Cursiva" icon={Italic} pressed={texts[0].italic} onclick={() => patch({ italic: !texts[0].italic })} />
+        <ToolButton label="Viñetas" icon={List} pressed={texts[0].bullets} onclick={() => patch({ bullets: !texts[0].bullets })} />
+        <ColorPicker label="Color del texto" icon={Baseline} {colors} value={swatch(texts[0].color)} onchange={(c) => patch({ color: toColor(c) ?? "text" })} />
+        <ToolButton label="Alinear a la izquierda" icon={AlignLeft} pressed={texts[0].align === "left"} onclick={() => patch({ align: "left" })} />
+        <ToolButton label="Centrar" icon={AlignCenter} pressed={texts[0].align === "center"} onclick={() => patch({ align: "center" })} />
+        <ToolButton label="Alinear a la derecha" icon={AlignRight} pressed={texts[0].align === "right"} onclick={() => patch({ align: "right" })} />
+        <Menu
+          label="Posición del texto"
+          items={[
+            { label: "Texto arriba", onselect: () => patch({ valign: "top" }) },
+            { label: "Texto en el centro", onselect: () => patch({ valign: "middle" }) },
+            { label: "Texto abajo", onselect: () => patch({ valign: "bottom" }) },
+          ]}
+        >
+          {#snippet trigger()}<AlignVerticalJustifyCenter size={16} />{/snippet}
+        </Menu>
+        <i></i>
+      {/if}
+      {#if boxes.length}
+        {#if texts.length}
+          <ColorPicker
+            label="Relleno"
+            icon={PaintBucket}
+            {colors}
+            none="Sin relleno"
+            value={swatch(texts[0].fill)}
+            onchange={(c) =>
+              setElements(
+                slide.elements.map((e) =>
+                  selected.includes(e.id) && e.type === "box" && !isLine(e)
+                    ? { ...e, fill: toColor(c), shape: e.shape === "none" && c ? "rect" : e.shape }
+                    : e,
+                ),
+              )}
+          />
+        {/if}
+        {#if boxes.some((b) => b.shape !== "none")}
+          <ColorPicker
+            label="Línea"
+            icon={PencilLine}
+            {colors}
+            none={texts.length ? "Sin línea" : undefined}
+            value={swatch(boxes[0].stroke)}
+            onchange={(c) => patch({ stroke: toColor(c) })}
+          />
+        {/if}
+      {/if}
+      <Menu
+        label="Colocar en la diapositiva"
+        items={[
+          { label: "A la izquierda", onselect: () => place(() => ({ x: 0 })) },
+          { label: "Centrado en horizontal", onselect: () => place((e) => ({ x: Math.round((WIDTH - e.w) / 2) })) },
+          { label: "A la derecha", onselect: () => place((e) => ({ x: WIDTH - e.w })) },
+          { label: "Arriba", onselect: () => place(() => ({ y: 0 })) },
+          { label: "Centrado en vertical", onselect: () => place((e) => ({ y: Math.round((HEIGHT - e.h) / 2) })) },
+          { label: "Abajo", onselect: () => place((e) => ({ y: HEIGHT - e.h })) },
+        ]}
+      >
+        {#snippet trigger()}<Move size={16} />{/snippet}
+      </Menu>
+      <Menu
+        label="Orden"
+        items={[
+          { label: "Traer al frente", onselect: () => reorder(true) },
+          { label: "Enviar al fondo", onselect: () => reorder(false) },
+        ]}
+      >
+        {#snippet trigger()}<Layers size={16} />{/snippet}
+      </Menu>
+      <ToolButton label="Duplicar (Ctrl+D)" icon={Copy} onclick={duplicate} />
+      <ToolButton label="Eliminar (Supr)" icon={Trash2} onclick={remove} />
+    {:else}
+      <Popover label="Tema">
+        {#snippet trigger()}<Palette size={16} />Tema{/snippet}
+        {#snippet children(close)}
+          <div class="themes">
+            {#each Object.entries(themes) as [id, theme] (id)}
+              <button
+                aria-pressed={deck.theme === id}
+                onclick={() => {
+                  close();
+                  change({ ...deck, theme: id as ThemeId });
+                }}
+              >
+                <span style:background={theme.background} style:color={theme.text}>Aa<b style:background={theme.accent}></b></span>
+                {theme.label}
+              </button>
+            {/each}
+          </div>
+        {/snippet}
+      </Popover>
+      <ColorPicker
+        label="Fondo de la diapositiva"
+        icon={Wallpaper}
+        {colors}
+        value={swatch(slide.background)}
+        onchange={(c) => changeSlide({ background: toColor(c) ?? "background" })}
+      />
+    {/if}
+  </div>
+
+  <div class="workspace">
+    <nav class="thumbnails" aria-label="Diapositivas">
+      <Popover label="Nueva diapositiva" variant="secondary">
+        {#snippet trigger()}<Plus size={15} />Nueva{/snippet}
+        {#snippet children(close)}
+          <div class="layouts">
+            {#each layouts as layout (layout.label)}
+              <button
+                onclick={() => {
+                  close();
+                  insertSlide(newSlide(layout.elements()));
+                }}
+              >
+                <SlideView
+                  slide={{ id: "", background: "background", notes: "", elements: layout.elements() }}
+                  theme={deck.theme}
+                  width={136}
+                  placeholders
+                />
+                {layout.label}
+              </button>
+            {/each}
+          </div>
+        {/snippet}
+      </Popover>
+      <ol>
+        {#each deck.slides as s, i (s.id)}
+          <li
+            class={{ over: over === i && dragged !== i, below: dragged !== null && dragged < i }}
+            draggable="true"
+            ondragstart={(e) => {
+              dragged = i;
+              e.dataTransfer?.setData("text/plain", "");
+            }}
+            ondragover={(e) => {
+              if (dragged === null) return;
+              e.preventDefault();
+              over = i;
+            }}
+            ondrop={(e) => {
+              e.preventDefault();
+              if (dragged !== null) moveSlide(dragged, i);
+            }}
+            ondragend={() => (dragged = over = null)}
+          >
+            <span>{i + 1}</span>
+            <button class="thumbnail" aria-label="Diapositiva {i + 1}" aria-current={s === slide ? "true" : undefined} onclick={() => select(i)}>
+              <SlideView slide={s} theme={deck.theme} width={136} />
+            </button>
+            <div class="menu">
+              <Menu
+                label="Acciones de la diapositiva {i + 1}"
+                items={[
+                  { label: "Duplicar", icon: Copy, onselect: () => insertSlide(copySlide(s), i + 1) },
+                  { label: "Subir", icon: ArrowUp, onselect: () => moveSlide(i, i - 1), disabled: i === 0 },
+                  { label: "Bajar", icon: ArrowDown, onselect: () => moveSlide(i, i + 1), disabled: i === deck.slides.length - 1 },
+                  { label: "Eliminar", icon: Trash2, onselect: () => deleteSlide(i) },
+                ]}
+              />
+            </div>
+          </li>
+        {/each}
+      </ol>
+    </nav>
+
+    <div class="main">
+      <Stage
+        {slide}
+        theme={deck.theme}
+        bind:selected
+        bind:editing
+        onchange={(elements) => setElements(elements)}
+        onedit={(id, text) =>
+          setElements(slide.elements.map((e) => (e.id === id ? ({ ...e, text } as Element) : e)), `text ${id}`)}
+        ondropfiles={(files, x, y) => addImages(files, x, y)}
+      />
+      <textarea
+        class="notes"
+        aria-label="Notas del orador"
+        placeholder="Notas para ti. No salen al presentar."
+        value={slide.notes}
+        oninput={(e) => changeSlide({ notes: e.currentTarget.value }, `notes ${slide.id}`)}
+      ></textarea>
+    </div>
+  </div>
+</EditorFrame>
+
+{#if presenting}
+  <Present
+    {deck}
+    start={index}
+    onclose={(i) => {
+      presenting = false;
+      select(i);
+    }}
+  />
+{/if}
+
+<style>
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    min-height: 43px;
+    padding: 5px var(--space-3);
+    border-bottom: 1px solid var(--border);
+  }
+  i {
+    width: 1px;
+    height: 18px;
+    margin: 0 5px;
+    background: var(--border);
+  }
+  select {
+    height: 28px;
+    padding: 0 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-raised);
+    font-size: var(--text-sm);
+    color: inherit;
+  }
+  .workspace {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .thumbnails {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    width: 194px;
+    padding: var(--space-3);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+  }
+  ol {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    position: relative;
+    display: flex;
+    gap: 6px;
+  }
+  li > span {
+    width: 18px;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  li.over::before {
+    position: absolute;
+    top: -7px;
+    left: 24px;
+    right: 0;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--app-slides);
+    content: "";
+  }
+  li.over.below::before {
+    top: auto;
+    bottom: -7px;
+  }
+  .thumbnail {
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    box-shadow: 0 0 0 1px var(--border);
+    overflow: hidden;
+  }
+  .thumbnail[aria-current] {
+    box-shadow: 0 0 0 2px var(--app-slides);
+  }
+  .menu {
+    position: absolute;
+    top: 3px;
+    right: 7px;
+    border-radius: var(--radius-md);
+    background: var(--bg-raised);
+    box-shadow: 0 0 0 1px var(--border);
+    opacity: 0;
+  }
+  li:hover .menu,
+  .menu:focus-within {
+    opacity: 1;
+  }
+  .main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .notes {
+    height: 64px;
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+    font: inherit;
+    font-size: var(--text-sm);
+    color: inherit;
+    resize: none;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .layouts {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+    padding: 4px;
+  }
+  .layouts button,
+  .themes button {
+    display: grid;
+    gap: 6px;
+    padding: 6px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    font-size: var(--text-xs);
+    text-align: left;
+  }
+  .layouts button:hover,
+  .themes button:hover {
+    background: var(--bg-hover);
+  }
+  .layouts button > :global(.slide) {
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px var(--border);
+  }
+  .themes {
+    display: flex;
+    padding: 4px;
+  }
+  .themes button {
+    justify-items: center;
+  }
+  .themes [aria-pressed="true"] {
+    background: var(--bg-active);
+  }
+  .themes span {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 40px;
+    border-radius: 4px;
+    box-shadow: 0 0 0 1px var(--border);
+    font-size: var(--text-lg);
+    font-weight: 600;
+    overflow: hidden;
+  }
+  .themes b {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 4px;
+  }
+</style>

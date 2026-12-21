@@ -8,7 +8,7 @@ An offline-first desktop office suite: Writer, Sheets, Slides, Files, Calendar a
 
 ## Status
 
-Milestones 1 to 6 are done. The app opens on a dashboard with quick create and recent items. Files manages `Documents/Nexus Office` and any folder you add. Settings has the theme and backup and restore of `nexus.db`. Writer edits `.nxdoc` files (JSON) with autosave, imports `.docx`, `.html`, `.txt` and `.md`, and exports PDF and HTML. Sheets edits `.nxsheet` files (JSON) with formulas (Spanish or English names), charts, filters and several sheets, imports `.xlsx`, `.ods` and `.csv`, and exports `.xlsx`.
+Milestones 1 to 7 are done. The app opens on a dashboard with quick create and recent items. Files manages `Documents/Nexus Office` and any folder you add. Settings has the theme and backup and restore of `nexus.db`. Writer edits `.nxdoc` files (JSON) with autosave, imports `.docx`, `.html`, `.txt` and `.md`, and exports PDF and HTML. Sheets edits `.nxsheet` files (JSON) with formulas (Spanish or English names), charts, filters and several sheets, imports `.xlsx`, `.ods` and `.csv`, and exports `.xlsx`. Slides edits `.nxslides` files (JSON) with layouts, themes, shapes, images and speaker notes, presents full screen, and exports PDF and `.pptx`.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -19,8 +19,8 @@ Milestones 1 to 6 are done. The app opens on a dashboard with quick create and r
 | 4 | Nexus Files | Done |
 | 5 | Nexus Writer | Done |
 | 6 | Nexus Sheets (formula engine in Rust) | Done |
-| 7 | Nexus Slides | Next |
-| 8 | Nexus Calendar | |
+| 7 | Nexus Slides | Done |
+| 8 | Nexus Calendar | Next |
 | 9 | Nexus Sites | |
 | 10 | Circle-to-edit with AI | |
 

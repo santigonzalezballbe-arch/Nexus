@@ -30,6 +30,7 @@
     "@tiptap/starter-kit": "^3.35.3",
     "mammoth": "^1.13.1",
     "pdfmake": "^0.3.16",
+    "pptxgenjs": "^4.0.1",
     "prosemirror-search": "^1.1.2"
   },
   "devDependencies": {
