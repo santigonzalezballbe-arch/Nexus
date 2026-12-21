@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Bell from "@lucide/svelte/icons/bell";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import X from "@lucide/svelte/icons/x";
@@ -8,9 +9,9 @@
 
 <div class="stack" aria-live="polite">
   {#each toasts as t (t.id)}
-    <div class="toast" role={t.tone === "error" ? "alert" : undefined}>
+    <div class="toast" role={t.tone !== "success" ? "alert" : undefined}>
       <span class={t.tone}>
-        {#if t.tone === "error"}<CircleAlert size={16} />{:else}<CircleCheck size={16} />{/if}
+        {#if t.tone === "error"}<CircleAlert size={16} />{:else if t.tone === "reminder"}<Bell size={16} />{:else}<CircleCheck size={16} />{/if}
       </span>
       <p>{t.message}</p>
       {#if t.action}
@@ -52,6 +53,9 @@
   }
   .success {
     color: var(--app-sheets);
+  }
+  .reminder {
+    color: var(--app-calendar);
   }
   .error {
     color: var(--danger);

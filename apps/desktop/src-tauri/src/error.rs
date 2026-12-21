@@ -27,6 +27,10 @@ pub enum Error {
     UnsupportedFile,
     #[error("No se pudo crear el archivo de Excel: {0}")]
     Excel(#[from] rust_xlsxwriter::XlsxError),
+    #[error("El final tiene que ser posterior al inicio.")]
+    EventEndsBeforeStart,
+    #[error("Este evento ya no existe.")]
+    EventGone,
     #[error("La ruta de este archivo contiene caracteres no compatibles.")]
     UnsupportedPath,
 }

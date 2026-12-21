@@ -27,6 +27,33 @@ const MIGRATIONS: &[&str] = &[
         id   INTEGER PRIMARY KEY,
         path TEXT NOT NULL UNIQUE
      ) STRICT;",
+    // v4: calendar. Dates and times are local ISO 8601 text without a time zone
+    "CREATE TABLE events (
+        id       INTEGER PRIMARY KEY,
+        title    TEXT NOT NULL,
+        all_day  INTEGER NOT NULL,
+        starts   TEXT NOT NULL,
+        ends     TEXT NOT NULL, -- not included
+        repeat   TEXT CHECK (repeat IN ('daily', 'weekdays', 'weekly', 'monthly', 'yearly')),
+        until    TEXT,
+        reminder INTEGER, -- minutes before the start
+        color    INTEGER NOT NULL,
+        location TEXT NOT NULL,
+        notes    TEXT NOT NULL
+     ) STRICT;
+     CREATE INDEX events_starts ON events (starts);
+     CREATE TABLE event_exceptions ( -- days a repeated event does not happen
+        event_id INTEGER NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+        day      TEXT NOT NULL,
+        PRIMARY KEY (event_id, day)
+     ) STRICT, WITHOUT ROWID;
+     CREATE TABLE tasks (
+        id      INTEGER PRIMARY KEY,
+        title   TEXT NOT NULL,
+        due     TEXT,
+        done_at INTEGER, -- milliseconds since the Unix epoch
+        notes   TEXT NOT NULL
+     ) STRICT;",
 ];
 
 /// Older entries are dropped, so the list and its table stay small.

@@ -1,12 +1,17 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { goto } from "$app/navigation";
+  import CalendarPlus from "@lucide/svelte/icons/calendar-plus";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
   import Button from "$lib/design-system/Button.svelte";
   import { toast, toastError } from "$lib/design-system/toast.svelte";
+  import { addDays, at, today } from "$lib/dates";
+  import { listEvents, listTasks, type Occurrence, type Task } from "$lib/features/calendar/api";
   import * as ipc from "$lib/ipc";
   import { kinds } from "$lib/kinds";
   import { openItem } from "$lib/open";
   import NameDialog from "$lib/shell/NameDialog.svelte";
+  import Agenda from "$lib/shell/Agenda.svelte";
   import Recents from "$lib/shell/Recents.svelte";
   import { greeting } from "$lib/time";
 
@@ -18,11 +23,19 @@
   ];
 
   let recents = $state<ipc.RecentItem[] | null>(null);
+  let agenda = $state.raw<{ events: Occurrence[]; tasks: Task[] }>({ events: [], tasks: [] });
   let libraryDir = $state("");
   let creating = $state<(typeof tiles)[number] | null>(null);
 
   const load = async () => {
-    recents = await ipc.listRecents();
+    const day = today();
+    const [items, events, tasks] = await Promise.all([
+      ipc.listRecents(),
+      listEvents(at(day), at(addDays(day, 1))),
+      listTasks(),
+    ]);
+    recents = items;
+    agenda = { events, tasks: tasks.filter((t) => !t.done && t.due && t.due <= day) };
   };
 
   /** Runs a command, reports failures, and refreshes the list either way. */
@@ -72,7 +85,13 @@
         <span><strong>{tile.label}</strong><small>{tile.detail}</small></span>
       </button>
     {/each}
+    <button style:--tile="var(--app-calendar)" onclick={() => goto("/calendar?new")}>
+      <span class="icon"><CalendarPlus size={22} strokeWidth={1.75} /></span>
+      <span><strong>Evento</strong><small>Nexus Calendar</small></span>
+    </button>
   </section>
+
+  {#if agenda.events.length || agenda.tasks.length}<Agenda {...agenda} />{/if}
 
   {#if recents}
     <Recents
@@ -111,7 +130,7 @@
   }
   .tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
     gap: var(--space-3);
   }
   .tiles button {

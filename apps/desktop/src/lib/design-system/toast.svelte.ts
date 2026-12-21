@@ -1,7 +1,7 @@
 export interface Toast {
   id: number;
   message: string;
-  tone: "success" | "error";
+  tone: "success" | "error" | "reminder";
   action?: { label: string; run: () => void };
 }
 
@@ -17,6 +17,11 @@ export function toast(message: string, action?: Toast["action"]) {
   const id = nextId++;
   toasts.push({ id, message, tone: "success", action });
   setTimeout(() => dismiss(id), 7000);
+}
+
+/** Stays until dismissed. */
+export function toastReminder(message: string, action: Toast["action"]) {
+  toasts.push({ id: nextId++, message, tone: "reminder", action });
 }
 
 /** Errors stay until dismissed, so they cannot be missed. */

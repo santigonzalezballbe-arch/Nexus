@@ -1,3 +1,4 @@
+mod calendar;
 mod db;
 mod error;
 mod excel;
@@ -62,6 +63,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let db = Db::open(&app.path().app_data_dir()?.join("nexus.db"))?;
             let theme = Theme::load(&db)?;
@@ -73,6 +75,7 @@ pub fn run() {
                 .theme(theme.native())
                 .initialization_script(format!("window.__NEXUS_THEME__ = \"{}\";", theme.as_str()))
                 .build()?;
+            calendar::start_reminders(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -100,6 +103,12 @@ pub fn run() {
             files::export_file,
             files::backup_database,
             files::restore_database,
+            calendar::list_events,
+            calendar::save_event,
+            calendar::delete_event,
+            calendar::list_tasks,
+            calendar::save_task,
+            calendar::delete_task,
             sheets::sheet_open,
             sheets::sheet_serialize,
             sheets::sheet_view,

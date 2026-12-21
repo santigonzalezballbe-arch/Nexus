@@ -1,17 +1,28 @@
 <script lang="ts">
   import "$lib/design-system/tokens.css";
   import { onMount } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import { goto } from "$app/navigation";
   import { saveOnClose } from "$lib/documents/session.svelte";
-  import { toastError } from "$lib/design-system/toast.svelte";
+  import { toastError, toastReminder } from "$lib/design-system/toast.svelte";
   import Toaster from "$lib/design-system/Toaster.svelte";
+  import type { Occurrence } from "$lib/features/calendar/api";
   import Sidebar from "$lib/shell/Sidebar.svelte";
   import { syncTheme } from "$lib/theme.svelte";
 
   let { children } = $props();
   onMount(() => {
     syncTheme().catch(toastError);
-    const stop = saveOnClose();
-    return () => stop.then((off) => off());
+    const stops = [
+      saveOnClose(),
+      listen<[when: string, Occurrence]>("reminder", ({ payload: [when, { event, start }] }) =>
+        toastReminder(`${event.title}. ${when}`, {
+          label: "Ver",
+          run: () => goto(`/calendar?view=day&day=${start.slice(0, 10)}`),
+        }),
+      ),
+    ];
+    return () => stops.forEach((stop) => stop.then((off) => off()));
   });
 </script>
 
