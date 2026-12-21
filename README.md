@@ -66,7 +66,7 @@ cd apps/desktop
 npm ci
 npm run check                     # Svelte + TypeScript type check
 (cd src-tauri && cargo test --workspace) # Rust tests
-xvfb-run npm run e2e              # end-to-end tests (Linux; needs webkit2gtk-driver and xvfb)
+npm run e2e                       # end-to-end tests (Linux; needs webkit2gtk-driver and xvfb)
 npm run tauri dev                 # run the app with hot reload
 npm run tauri build               # release build + installers
 ```

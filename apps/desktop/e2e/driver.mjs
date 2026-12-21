@@ -20,6 +20,18 @@ async function freePort() {
   return port;
 }
 
+/** A screen for one app. On a shared one, a window that opens takes the focus of the others, which closes their menus. */
+async function openScreen() {
+  const server = spawn("Xvfb", ["-displayfd", "1", "-screen", "0", "1280x900x24", "-nolisten", "tcp"], {
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  const [display] = await Promise.race([
+    once(server.stdout, "data"),
+    once(server, "exit").then(() => Promise.reject(new Error("Xvfb did not start"))),
+  ]);
+  return { server, display: `:${String(display).trim()}` };
+}
+
 export async function launch({ env = {} } = {}) {
   const port = await freePort();
   const home = mkdtempSync(join(tmpdir(), "nexus-e2e-"));
@@ -30,10 +42,12 @@ export async function launch({ env = {} } = {}) {
   const opened = join(home, "opened.log");
   writeFileSync(join(home, "bin/xdg-open"), `#!/bin/sh\necho "$@" >> "${opened}"\n`, { mode: 0o755 });
 
+  const screen = await openScreen();
   const driver = spawn("WebKitWebDriver", [`--port=${port}`], {
     stdio: "ignore",
     env: {
       ...process.env,
+      DISPLAY: screen.display,
       HOME: home,
       XDG_DATA_HOME: join(home, ".local/share"),
       XDG_CONFIG_HOME: join(home, ".config"),
@@ -46,7 +60,10 @@ export async function launch({ env = {} } = {}) {
     },
   });
 
-  process.once("exit", () => driver.kill());
+  process.once("exit", () => {
+    driver.kill();
+    screen.server.kill();
+  });
 
   let session = "";
   async function call(method, path, body) {
@@ -88,6 +105,7 @@ export async function launch({ env = {} } = {}) {
     async quit() {
       await app.stop().catch(() => {});
       driver.kill();
+      screen.server.kill();
       // The web process may still be writing its cache when the window has closed.
       rmSync(home, { recursive: true, force: true, maxRetries: 20 });
     },

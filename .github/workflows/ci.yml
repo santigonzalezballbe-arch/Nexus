@@ -32,4 +32,4 @@ jobs:
         working-directory: apps/desktop/src-tauri
         run: cargo test --workspace
       - name: End-to-end tests
-        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" npm run e2e
+        run: dbus-run-session -- npm run e2e
