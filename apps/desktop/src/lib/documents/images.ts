@@ -28,6 +28,22 @@ export async function toDataUrl(file: Blob): Promise<{ src: string; width: numbe
   }
 }
 
+/** An image as PNG or JPEG, for the exports, which read nothing else. Null if it is damaged. */
+export async function printable(src: string): Promise<{ src: string; width: number; height: number } | null> {
+  const image = new Image();
+  image.src = src;
+  try {
+    await image.decode();
+  } catch {
+    return null;
+  }
+  const { naturalWidth: width, naturalHeight: height } = image;
+  if (/^data:image\/(png|jpeg);/.test(src)) return { src, width, height };
+  const canvas = Object.assign(document.createElement("canvas"), { width, height });
+  canvas.getContext("2d")?.drawImage(image, 0, 0);
+  return { src: canvas.toDataURL("image/png"), width, height };
+}
+
 function readAsDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

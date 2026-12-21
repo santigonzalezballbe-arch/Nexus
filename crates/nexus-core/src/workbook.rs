@@ -719,6 +719,27 @@ impl Editor {
         })
     }
 
+    /// Puts a copy of a sheet after it. Its formulas about itself stay in the copy.
+    pub fn copy_sheet(&mut self, sheet: usize) -> bool {
+        let Some(original) = self.book.sheets.get(sheet) else { return false };
+        let mut copy = Sheet::clone(original);
+        let base: String = original.name.chars().take(50).collect();
+        let name = (2..).map(|n| format!("{base} ({n})")).find(|n| self.book.find_sheet(n).is_none());
+        copy.name = name.unwrap_or_default();
+        self.change(|book| book.sheets.insert(sheet + 1, Arc::new(copy)))
+    }
+
+    pub fn move_sheet(&mut self, sheet: usize, to: usize) -> bool {
+        let count = self.book.sheets.len();
+        if sheet >= count || to >= count || sheet == to {
+            return false;
+        }
+        self.change(|book| {
+            let moved = book.sheets.remove(sheet);
+            book.sheets.insert(to, moved);
+        })
+    }
+
     /// Filled or formatted cells of a block.
     pub fn view(&self, sheet: usize, range: Range) -> Vec<CellView> {
         let range = range.normalized();

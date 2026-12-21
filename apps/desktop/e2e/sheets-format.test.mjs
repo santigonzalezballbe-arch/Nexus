@@ -160,3 +160,16 @@ test("moves with the keyboard to the edges of the data", async () => {
   await app.until(() => document.querySelector("input.name").value === "B1:B5");
   await shot("sheets-table");
 });
+
+test("copies and moves a sheet", async () => {
+  await app.rightClick("footer [role=tab]", "Hoja 1");
+  await app.click("[role=menuitem]", "Duplicar hoja");
+  await app.see("footer [role=tab][aria-selected=true]", "Hoja 1 (2)");
+  await app.see(".cell", "Artículo");
+  await app.click("footer button", "Acciones de la hoja");
+  await app.click("[role=menuitem]", "Mover a la izquierda");
+  await eventually(() => {
+    const { sheets } = JSON.parse(readFileSync(`${app.library}/Ventas.nxsheet`, "utf8"));
+    assert.deepEqual(sheets.map((s) => s.name), ["Hoja 1 (2)", "Hoja 1"]);
+  });
+});

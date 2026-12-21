@@ -200,6 +200,8 @@ export async function launch({ env = {} } = {}) {
       }
     },
     async screenshot(path) {
+      // What is on screen can be older than the page.
+      await sleep(300);
       writeFileSync(path, Buffer.from(await call("GET", "/screenshot"), "base64"));
     },
   };

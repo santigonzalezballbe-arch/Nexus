@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { Content, ContentText, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
 import { inkOn, mix } from "$lib/colors";
+import { loadImages } from "./images";
 import { fonts } from "./marks";
 import type { PageSetup } from "./schema";
 
@@ -10,7 +11,11 @@ const MM = 72 / 25.4;
 const pages = { A4: [595.28, 841.89], A5: [419.53, 595.28], LETTER: [612, 792] };
 const headingSizes: Record<number, number> = { 1: 22, 2: 16.5, 3: 13.5 };
 
-export function toPdf(doc: JSONContent, title: string, setup: PageSetup): TDocumentDefinitions {
+/** Images of the document that is being exported, by their address in it. */
+type Images = Awaited<ReturnType<typeof loadImages>>;
+
+export async function toPdf(doc: JSONContent, title: string, setup: PageSetup): Promise<TDocumentDefinitions> {
+  const images = await loadImages(doc);
   const margin = setup.margin * MM;
   const width = pages[setup.size][setup.landscape ? 1 : 0];
   const edge = { fontSize: 9, color: "#5f6167", margin: [margin, margin / 2 - 5, margin, 0] as [number, number, number, number] };
@@ -22,9 +27,14 @@ export function toPdf(doc: JSONContent, title: string, setup: PageSetup): TDocum
     defaultStyle: { fontSize: 11, lineHeight: 1.35 },
     header: setup.header ? { text: setup.header, ...edge } : undefined,
     footer: setup.numbers ? (page, count) => ({ text: `${page} / ${count}`, alignment: "center", ...edge }) : undefined,
-    content: blocks(doc.content, width - 2 * margin),
+    content: blocks(replaceImages(doc, images).content, width - 2 * margin),
   };
 }
+
+const replaceImages = (node: JSONContent, images: Images): JSONContent =>
+  node.type === "image"
+    ? { ...node, attrs: { ...node.attrs, src: images.get(node.attrs?.src)?.src ?? "" } }
+    : { ...node, content: node.content?.map((n) => replaceImages(n, images)) };
 
 /** The lines of the editor are 1.6 times the text high, and here 1.35 look the same. */
 const spacing = (attrs: JSONContent["attrs"]) => (attrs?.lineSpacing ? { lineHeight: (attrs.lineSpacing * 1.35) / 1.6 } : {});

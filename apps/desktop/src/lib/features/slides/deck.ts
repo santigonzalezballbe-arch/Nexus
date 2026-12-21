@@ -1,3 +1,5 @@
+import { inkOn, mix } from "$lib/colors";
+
 /** Slides are drawn on a fixed 960 x 540 stage and scaled to fit wherever they are shown. */
 export const WIDTH = 960;
 export const HEIGHT = 540;
@@ -33,6 +35,7 @@ export interface Box extends Frame {
   size: number;
   bold: boolean;
   italic: boolean;
+  underline?: boolean;
   bullets: boolean;
   align: "left" | "center" | "right";
   valign: "top" | "middle" | "bottom";
@@ -43,7 +46,19 @@ export interface Picture extends Frame {
   src: string;
   alt: string;
 }
-export type Element = Box | Picture;
+export interface Table extends Frame {
+  type: "table";
+  /** Texts by row. Every row has the same length. */
+  cells: string[][];
+  size: number;
+  align: Box["align"];
+  color: Color;
+  /** Color of the first row, and of the stripes in a lighter tone. */
+  accent: Color;
+  header: boolean;
+  striped: boolean;
+}
+export type Element = Box | Picture | Table;
 export interface Slide {
   id: string;
   background: Color;
@@ -124,6 +139,66 @@ export const copySlide = (s: Slide): Slide => ({ ...s, id: newId(), elements: s.
 
 export const isLine = (e: Element) => e.type === "box" && (e.shape === "line" || e.shape === "pointer");
 
+export const table = (rows: number, cols: number): Table => ({
+  id: newId(),
+  type: "table",
+  x: 80,
+  y: 140,
+  w: 800,
+  h: Math.min(360, rows * 44),
+  cells: Array.from({ length: rows }, () => Array<string>(cols).fill("")),
+  size: 18,
+  align: "left",
+  color: "text",
+  accent: "accent",
+  header: true,
+  striped: true,
+});
+
+/** Color of the lines between the rows of a table. */
+export const lineColor = (t: Table, back: Color, theme: ThemeId) => mix(hex(back, theme), hex(t.accent, theme), 0.35);
+
+/** The cells of a table as boxes placed on the slide, so that they look the same everywhere. */
+export function cellBoxes(t: Table, back: Color, theme: ThemeId): Box[] {
+  const [w, h] = [t.w / t.cells[0].length, t.h / t.cells.length];
+  return t.cells.flatMap((row, r) =>
+    row.map((text, c) => {
+      const head = t.header && r === 0;
+      const striped = t.striped && (r + Number(!t.header)) % 2 === 0;
+      const fill = head ? hex(t.accent, theme) : striped ? mix(hex(back, theme), hex(t.accent, theme), 0.1) : hex(back, theme);
+      return box({
+        id: `${t.id}-${r}-${c}`,
+        x: t.x + c * w,
+        y: t.y + r * h,
+        w,
+        // Leaves the line under the row in sight.
+        h: h - 1,
+        shape: "rect",
+        fill: fill as Color,
+        text,
+        size: t.size,
+        bold: head,
+        align: t.align,
+        valign: "middle",
+        color: head ? (inkOn(fill) as Color) : t.color,
+      });
+    }),
+  );
+}
+
+/** Adds or removes a row or a column, keeping the size of the others. */
+export function resizeTable(t: Table, axis: "row" | "col", at: number, add: boolean): Table {
+  const { cells } = t;
+  const count = axis === "row" ? cells.length : cells[0].length;
+  if (!add && count === 1) return t;
+  const next = add ? count + 1 : count - 1;
+  if (axis === "row") {
+    const blank = Array<string>(cells[0].length).fill("");
+    return { ...t, cells: add ? cells.toSpliced(at, 0, blank) : cells.toSpliced(at, 1), h: Math.round((t.h * next) / count) };
+  }
+  return { ...t, cells: cells.map((row) => (add ? row.toSpliced(at, 0, "") : row.toSpliced(at, 1))) };
+}
+
 /** SVG path of a shape that fills a w x h box. */
 export function outline({ shape, w, h, rising, reverse }: Box): string {
   switch (shape) {
@@ -194,6 +269,24 @@ export function parse(content: string): Deck {
       const src = text(e.src);
       return src.startsWith("data:image/") ? [{ ...frame, type: "image", src, alt: text(e.alt) }] : [];
     }
+    if (e.type === "table") {
+      const rows = (Array.isArray(e.cells) ? e.cells : []).filter(Array.isArray).slice(0, 100);
+      const cols = Math.min(30, Math.max(0, ...rows.map((r) => r.length)));
+      if (!cols) return [];
+      return [
+        {
+          ...frame,
+          type: "table",
+          cells: rows.map((row) => Array.from({ length: cols }, (_, c) => text(row[c]))),
+          size: Math.min(400, Math.max(6, number(e.size, 18))),
+          align: one(["left", "center", "right"] as const, e.align, "left"),
+          color: color(e.color, "text"),
+          accent: color(e.accent, "accent"),
+          header: e.header !== false,
+          striped: e.striped !== false,
+        },
+      ];
+    }
     return [
       box({
         ...frame,
@@ -207,6 +300,7 @@ export function parse(content: string): Deck {
         size: Math.min(400, Math.max(6, number(e.size, 24))),
         bold: e.bold === true,
         italic: e.italic === true,
+        ...(e.underline === true && { underline: true }),
         bullets: e.bullets === true,
         align: one(["left", "center", "right"] as const, e.align, "left"),
         valign: one(["top", "middle", "bottom"] as const, e.valign, "top"),

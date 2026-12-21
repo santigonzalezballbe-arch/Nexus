@@ -12,6 +12,7 @@
 </script>
 
 <script lang="ts">
+  import { tick } from "svelte";
   import { keysHere } from "./shortcuts";
 
   interface Props {
@@ -40,7 +41,7 @@
     if (!command) return;
     onclose();
     // Once this dialog is gone, so that the focus goes to what the command opens.
-    requestAnimationFrame(() => command.run());
+    tick().then(() => command.run());
   }
   function onkeydown(e: KeyboardEvent) {
     const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];

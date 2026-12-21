@@ -1,5 +1,5 @@
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
-import { HEIGHT, hex, isLine, LINE_HEIGHT, outline, PADDING, WIDTH, type Box, type Deck, type Element, type Shape, type ThemeId } from "./deck";
+import { cellBoxes, HEIGHT, hex, isLine, LINE_HEIGHT, lineColor, outline, PADDING, WIDTH, type Box, type Color, type Deck, type Element, type Shape, type ThemeId } from "./deck";
 
 /** CSS pixels to points. */
 const PT = 0.75;
@@ -31,8 +31,15 @@ export function toPdf(deck: Deck, title: string): TDocumentDefinitions {
   const context = document.createElement("canvas").getContext("2d")!;
   const { theme } = deck;
 
-  function draw(e: Element): Content[] {
+  function draw(e: Element, back: Color): Content[] {
     const at = { x: e.x * PT, y: e.y * PT };
+    if (e.type === "table") {
+      const lines = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${e.w} ${e.h}"><rect width="${e.w}" height="${e.h}" fill="${lineColor(e, back, theme)}"/></svg>`;
+      return [
+        { svg: lines, width: e.w * PT, height: e.h * PT, absolutePosition: at },
+        ...cellBoxes(e, back, theme).flatMap((cell) => draw(cell, back)),
+      ];
+    }
     if (e.type === "image") return [{ image: e.src, width: e.w * PT, height: e.h * PT, absolutePosition: at }];
     const content: Content[] = [];
     if (e.shape !== "none") {
@@ -53,7 +60,7 @@ export function toPdf(deck: Deck, title: string): TDocumentDefinitions {
     const spare = e.h - 2 * PADDING - lines.length * step;
     const top = e.y + PADDING + (e.valign === "top" ? 0 : e.valign === "middle" ? spare / 2 : spare);
     const indent = e.bullets ? e.size : 0;
-    const style = { fontSize: e.size * PT, bold: e.bold, italics: e.italic, color: hex(e.color, theme), lineHeight: 1 };
+    const style = { fontSize: e.size * PT, bold: e.bold, italics: e.italic, color: hex(e.color, theme), lineHeight: 1, ...(e.underline && { decoration: "underline" as const }) };
     lines.forEach(({ text, bullet }, i) => {
       // Roboto lines are 1.17 em high. This centers them in the line, as the browser does.
       const y = (top + i * step + (e.size * (LINE_HEIGHT - 1.17)) / 2) * PT;
@@ -77,7 +84,7 @@ export function toPdf(deck: Deck, title: string): TDocumentDefinitions {
     }),
     content: deck.slides.map((slide, i) => ({
       // An absolute block takes no space, so an empty text carries the page break.
-      stack: [{ text: " ", fontSize: 1 }, ...slide.elements.flatMap(draw)],
+      stack: [{ text: " ", fontSize: 1 }, ...slide.elements.flatMap((e) => draw(e, slide.background))],
       ...(i > 0 && { pageBreak: "before" as const }),
     })),
   };
@@ -113,6 +120,30 @@ export async function toPptx(deck: Deck, title: string): Promise<Uint8Array> {
         page.addImage({ data: e.src, altText: e.alt, ...frame });
         continue;
       }
+      if (e.type === "table") {
+        const boxes = cellBoxes(e, slide.background, deck.theme);
+        const border = { type: "solid" as const, pt: 0.75, color: lineColor(e, slide.background, deck.theme).slice(1) };
+        const off = { type: "none" as const };
+        const cols = e.cells[0].length;
+        page.addTable(
+          e.cells.map((row, r) =>
+            row.map((text, c) => {
+              const { fill, color: ink, bold } = boxes[r * cols + c];
+              return { text, options: { fill: { color: color(fill as Color) }, color: color(ink), bold, border: [off, off, border, off] } };
+            }),
+          ),
+          {
+            ...frame,
+            colW: e.w / 96 / cols,
+            rowH: e.h / 96 / e.cells.length,
+            fontFace: "Calibri",
+            fontSize: e.size * PT,
+            align: e.align,
+            valign: "middle",
+          },
+        );
+        continue;
+      }
       const stroke = e.stroke ?? (isLine(e) ? "text" : null);
       const line = stroke ? { color: color(stroke), width: 3 * PT } : undefined;
       if (isLine(e)) {
@@ -137,6 +168,7 @@ export async function toPptx(deck: Deck, title: string): Promise<Uint8Array> {
           fontSize: e.size * PT,
           bold: e.bold,
           italic: e.italic,
+          ...(e.underline && { underline: { style: "sng" as const } }),
           align: e.align,
           valign: e.valign,
           color: color(e.color),

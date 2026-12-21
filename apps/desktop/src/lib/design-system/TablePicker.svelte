@@ -1,6 +1,6 @@
 <script lang="ts">
   import Table from "@lucide/svelte/icons/table";
-  import Popover from "$lib/design-system/Popover.svelte";
+  import Popover from "./Popover.svelte";
 
   let { onpick }: { onpick: (rows: number, cols: number) => void } = $props();
   const [ROWS, COLS] = [8, 10];

@@ -99,6 +99,8 @@ pub enum Edit {
     PutChart { sheet: usize, chart: Chart },
     DeleteChart { sheet: usize, id: u32 },
     AddSheet,
+    CopySheet { sheet: usize },
+    MoveSheet { sheet: usize, to: usize },
     RenameSheet { sheet: usize, name: String },
     DeleteSheet { sheet: usize },
     Undo,
@@ -199,6 +201,8 @@ fn apply(e: &mut Editor, edit: Edit) -> bool {
         Edit::PutChart { sheet, chart } => e.put_chart(sheet, chart),
         Edit::DeleteChart { sheet, id } => e.delete_chart(sheet, id),
         Edit::AddSheet => e.add_sheet(),
+        Edit::CopySheet { sheet } => e.copy_sheet(sheet),
+        Edit::MoveSheet { sheet, to } => e.move_sheet(sheet, to),
         Edit::RenameSheet { sheet, name } => e.rename_sheet(sheet, &name),
         Edit::DeleteSheet { sheet } => e.delete_sheet(sheet),
         Edit::Batch { edits } => e.as_one(|e| edits.into_iter().for_each(|edit| {

@@ -7,12 +7,12 @@ declare module "@tiptap/core" {
   }
 }
 
-/** Fonts that look alike on every system, with the standard PDF font each one becomes. */
+/** Fonts that look alike on every system, with what each one becomes in PDF and Word files. */
 export const fonts = [
-  { label: "Inter", css: "", pdf: "Roboto" },
-  { label: "Helvetica", css: 'Helvetica, Arial, "Liberation Sans", sans-serif', pdf: "Helvetica" },
-  { label: "Times", css: '"Times New Roman", Times, "Liberation Serif", serif', pdf: "Times" },
-  { label: "Courier", css: '"Courier New", Courier, "Liberation Mono", monospace', pdf: "Courier" },
+  { label: "Inter", css: "", pdf: "Roboto", word: "Calibri" },
+  { label: "Helvetica", css: 'Helvetica, Arial, "Liberation Sans", sans-serif', pdf: "Helvetica", word: "Arial" },
+  { label: "Times", css: '"Times New Roman", Times, "Liberation Serif", serif', pdf: "Times", word: "Times New Roman" },
+  { label: "Courier", css: '"Courier New", Courier, "Liberation Mono", monospace', pdf: "Courier", word: "Courier New" },
 ];
 
 export const LineSpacing = Extension.create({

@@ -70,10 +70,11 @@
   import { openItem } from "$lib/open";
   import { toHtmlFile } from "./convert";
   import { fonts } from "./marks";
+  import { toDocx } from "./docx";
   import { toPdf } from "./pdf";
   import { extensions, parse, serialize, type PageSetup } from "./schema";
   import TableHandles from "./TableHandles.svelte";
-  import TablePicker from "./TablePicker.svelte";
+  import TablePicker from "$lib/design-system/TablePicker.svelte";
   import { activeTable, canSort, evenColumns, looks, moveCells, sortRows, tableCss } from "./table";
 
   let { session }: { session: DocumentSession } = $props();
@@ -520,7 +521,8 @@
       label="Exportar"
       variant="secondary"
       items={[
-        { label: "PDF", onselect: () => save("pdf", () => renderPdf(toPdf(editor.getJSON(), title, setup))) },
+        { label: "PDF", onselect: () => save("pdf", () => toPdf(editor.getJSON(), title, setup).then(renderPdf)) },
+        { label: "Word (.docx)", onselect: () => save("docx", () => toDocx(editor.getJSON(), title, setup)) },
         {
           label: "Página web (.html)",
           onselect: () => save("html", () => new TextEncoder().encode(toHtmlFile(title, editor.getHTML()))),

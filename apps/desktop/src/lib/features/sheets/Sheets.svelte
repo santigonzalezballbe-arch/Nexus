@@ -897,6 +897,28 @@
     select(0, 0);
   }
 
+  const sheetActions = () => {
+    const last = (book?.sheets.length ?? 1) - 1;
+    const moveTo = async (to: number) => {
+      const from = sheet;
+      await commit();
+      if (await run({ type: "moveSheet", sheet: from, to })) sheet = to;
+    };
+    return [
+      { label: "Cambiar nombre", onselect: () => (renaming = true) },
+      {
+        label: "Duplicar hoja",
+        onselect: async () => {
+          await commit();
+          if (await run({ type: "copySheet", sheet })) switchTo(sheet + 1);
+        },
+      },
+      { label: "Mover a la izquierda", disabled: sheet === 0, onselect: () => moveTo(sheet - 1) },
+      { label: "Mover a la derecha", disabled: sheet === last, onselect: () => moveTo(sheet + 1) },
+      { label: "Eliminar hoja", disabled: last === 0, onselect: () => run({ type: "deleteSheet", sheet }) },
+    ];
+  };
+
   const rowCount = $derived(selection.bottom - selection.top + 1);
   const colCount = $derived(selection.right - selection.left + 1);
   const plural = (n: number, one: string, many: string) => (n === 1 ? one : `${n.toLocaleString("es")} ${many}`);
@@ -1337,7 +1359,13 @@
     <footer>
       <div class="tabs" role="tablist" aria-label="Hojas">
         {#each book.sheets as s, i (i)}
-          <button role="tab" aria-selected={i === sheet} onclick={() => switchTo(i)} ondblclick={() => (renaming = true)}>{s.name}</button>
+          <button role="tab" aria-selected={i === sheet} onclick={() => switchTo(i)} ondblclick={() => (renaming = true)}
+            oncontextmenu={async (e) => {
+              e.preventDefault();
+              const { clientX: x, clientY: y } = e;
+              if (i !== sheet) await switchTo(i);
+              menu = { x, y, items: sheetActions() };
+            }}>{s.name}</button>
         {/each}
       </div>
       <ToolButton
@@ -1348,13 +1376,7 @@
           if (await run({ type: "addSheet" })) switchTo((book?.sheets.length ?? 1) - 1);
         }}
       />
-      <Menu
-        label="Acciones de la hoja"
-        items={[
-          { label: "Cambiar nombre", onselect: () => (renaming = true) },
-          { label: "Eliminar hoja", disabled: book.sheets.length < 2, onselect: () => run({ type: "deleteSheet", sheet }) },
-        ]}
-      />
+      <Menu label="Acciones de la hoja" items={sheetActions()} />
       {#if stats?.count}
         <p>
           Suma: <b>{display(stats.sum)}</b> Media: <b>{display(stats.sum / stats.count, { decimals: 2 })}</b> Números:

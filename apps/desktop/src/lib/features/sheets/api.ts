@@ -104,7 +104,8 @@ export type Edit =
   | { type: "putChart"; sheet: number; chart: Chart }
   | { type: "deleteChart"; sheet: number; id: number }
   | { type: "renameSheet"; sheet: number; name: string }
-  | { type: "deleteSheet"; sheet: number }
+  | { type: "copySheet" | "deleteSheet"; sheet: number }
+  | { type: "moveSheet"; sheet: number; to: number }
   | { type: "addSheet" | "undo" | "redo" };
 
 export const openBook = (content: string) => invoke<Book>("sheet_open", { content });

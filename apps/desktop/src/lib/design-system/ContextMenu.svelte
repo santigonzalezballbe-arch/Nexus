@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
 
   interface Props {
     /** Where the menu is open, or null. */
@@ -78,7 +78,7 @@
             onclick={() => {
               menu = null;
               // Once the focus is back in the editor.
-              requestAnimationFrame(item.onselect);
+              tick().then(item.onselect);
             }}
           >
             {item.label}{#if item.keys}<kbd>{item.keys}</kbd>{/if}

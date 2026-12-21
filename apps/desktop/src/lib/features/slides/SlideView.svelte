@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { HEIGHT, hex, isLine, LINE_HEIGHT, outline, PADDING, WIDTH, type Box, type Slide, type ThemeId } from "./deck";
+  import { cellBoxes, HEIGHT, hex, isLine, LINE_HEIGHT, lineColor, outline, PADDING, WIDTH, type Box, type Slide, type ThemeId } from "./deck";
 
   interface Props {
     slide: Slide;
@@ -11,14 +11,22 @@
     editing?: string | null;
     onedit?: (text: string) => void;
     placeholders?: boolean;
+    /** For the cells of the table being edited. */
+    oncell?: (row: number, col: number, text: string) => void;
+    oncellfocus?: (row: number, col: number) => void;
   }
-  let { slide, theme, width, editing = null, onedit, placeholders = false }: Props = $props();
+  let { slide, theme, width, editing = null, onedit, placeholders = false, oncell, oncellfocus }: Props = $props();
 
   /** Svelte does not own the text while it is edited, so the caret stays in place. */
   const editable = (text: () => string) => (node: HTMLElement) => {
     node.innerText = untrack(text);
     node.focus();
     getSelection()?.selectAllChildren(node);
+  };
+  /** Same, for a cell. The first one gets the focus. */
+  const editableCell = (text: () => string, first: boolean) => (node: HTMLElement) => {
+    node.innerText = untrack(text);
+    if (first) node.focus();
   };
   const vertical = { top: "flex-start", middle: "center", bottom: "flex-end" };
   const stroke = (e: Box) => e.stroke ?? (isLine(e) ? "text" : null);
@@ -37,6 +45,41 @@
       >
         {#if e.type === "image"}
           <img src={e.src} alt={e.alt} draggable="false" />
+        {:else if e.type === "table"}
+          {const cols = $derived(e.cells[0].length)}
+          <div class="table" role="table" style:background={lineColor(e, slide.background, theme)}>
+            {#each cellBoxes(e, slide.background, theme) as cell, i (cell.id)}
+              <div
+                class="cell"
+                role="cell"
+                style:left="{cell.x - e.x}px"
+                style:top="{cell.y - e.y}px"
+                style:width="{cell.w + 0.5}px"
+                style:height="{cell.h}px"
+                style:padding="0 {PADDING}px"
+                style:background={cell.fill}
+                style:font-size="{cell.size}px"
+                style:line-height={LINE_HEIGHT}
+                style:font-weight={cell.bold ? 680 : 400}
+                style:text-align={cell.align}
+                style:color={hex(cell.color, theme)}
+              >
+                {#if editing === e.id}
+                  <div
+                    class="input"
+                    contenteditable="plaintext-only"
+                    role="textbox"
+                    tabindex="0"
+                    aria-multiline="true"
+                    aria-label="Celda {Math.floor(i / cols) + 1}, {(i % cols) + 1}"
+                    onfocus={() => oncellfocus?.(Math.floor(i / cols), i % cols)}
+                    oninput={(event) => oncell?.(Math.floor(i / cols), i % cols, event.currentTarget.innerText.replace(/\n$/, ""))}
+                    {@attach editableCell(() => cell.text, i === 0)}
+                  ></div>
+                {:else}<p>{cell.text}</p>{/if}
+              </div>
+            {/each}
+          </div>
         {:else}
           {#if e.shape !== "none"}
             {const line = $derived(stroke(e))}
@@ -60,6 +103,7 @@
             style:line-height={LINE_HEIGHT}
             style:font-weight={e.bold ? 680 : 400}
             style:font-style={e.italic ? "italic" : "normal"}
+            style:text-decoration={e.underline ? "underline" : undefined}
             style:text-align={e.align}
             style:color={hex(e.color, theme)}
           >
@@ -135,6 +179,21 @@
   .input {
     white-space: pre-wrap;
     overflow-wrap: break-word;
+  }
+  .table {
+    position: relative;
+    height: 100%;
+  }
+  .cell {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    letter-spacing: 0;
+    overflow: hidden;
+  }
+  .cell .input {
+    min-height: 1.25em;
   }
   .bullet {
     position: relative;

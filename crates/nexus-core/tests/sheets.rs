@@ -326,3 +326,19 @@ fn control_arrow_jumps_between_blocks() {
     assert_eq!(e.edge(0, 0, 0, 0, 1), (0, 3));
     assert_eq!(e.edge(0, 0, 3, 0, -1), (0, 0));
 }
+
+#[test]
+fn sheets_are_copied_and_moved() {
+    let mut e = editor();
+    set(&mut e, 0, &[("A1", "2"), ("A2", "=A1*3")]);
+    let name = e.book().sheets[0].name.clone();
+    assert!(e.copy_sheet(0));
+    set(&mut e, 1, &[("A1", "5")]);
+    let result = |e: &Editor, sheet| e.view(sheet, Range { top: 1, left: 0, bottom: 1, right: 0 })[0].value.clone();
+    assert_eq!(result(&e, 0), Value::Number(6.0));
+    assert_eq!(result(&e, 1), Value::Number(15.0));
+    assert!(e.move_sheet(1, 0));
+    assert_eq!(e.book().sheets[0].name, format!("{name} (2)"));
+    assert_eq!(e.book().sheets[1].name, name);
+    assert!(!e.move_sheet(0, 2));
+}

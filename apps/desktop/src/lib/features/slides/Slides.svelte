@@ -20,6 +20,9 @@
   import Italic from "@lucide/svelte/icons/italic";
   import Layers from "@lucide/svelte/icons/layers";
   import List from "@lucide/svelte/icons/list";
+  import PanelTop from "@lucide/svelte/icons/panel-top";
+  import Rows3 from "@lucide/svelte/icons/rows-3";
+  import Underline from "@lucide/svelte/icons/underline";
   import Move from "@lucide/svelte/icons/move";
   import PaintBucket from "@lucide/svelte/icons/paint-bucket";
   import Palette from "@lucide/svelte/icons/palette";
@@ -34,8 +37,10 @@
   import Wallpaper from "@lucide/svelte/icons/wallpaper";
   import Button from "$lib/design-system/Button.svelte";
   import ColorPicker from "$lib/design-system/ColorPicker.svelte";
+  import ContextMenu, { type ContextItem, type ContextMenuState } from "$lib/design-system/ContextMenu.svelte";
   import Menu from "$lib/design-system/Menu.svelte";
   import Popover from "$lib/design-system/Popover.svelte";
+  import TablePicker from "$lib/design-system/TablePicker.svelte";
   import { toast, toastError } from "$lib/design-system/toast.svelte";
   import ToolButton from "$lib/design-system/ToolButton.svelte";
   import EditorFrame from "$lib/documents/EditorFrame.svelte";
@@ -56,7 +61,9 @@
     newId,
     newSlide,
     parse,
+    resizeTable,
     serialize,
+    table,
     themes,
     WIDTH,
     type Box,
@@ -65,6 +72,7 @@
     type Role,
     type Shape,
     type Slide,
+    type Table,
     type ThemeId,
   } from "./deck";
   import { toPdf, toPptx } from "./export";
@@ -93,6 +101,10 @@
   const picked = $derived(slide.elements.filter((e) => selected.includes(e.id)));
   const boxes = $derived(picked.filter((e) => e.type === "box"));
   const texts = $derived(boxes.filter((e) => !isLine(e)));
+  const tables = $derived(picked.filter((e) => e.type === "table"));
+  /** Last cell used of a table, where rows and columns are added. */
+  let cell = $state({ row: 0, col: 0 });
+  let menu = $state.raw<ContextMenuState | null>(null);
 
   let group = { key: "", at: 0 };
   /** Changes with the same key in a row, such as typing, are undone together. */
@@ -126,6 +138,57 @@
   const setElements = (elements: Element[], key?: string) => changeSlide({ elements }, key);
   const patch = (values: Partial<Box>) =>
     setElements(slide.elements.map((e) => (selected.includes(e.id) && e.type === "box" ? { ...e, ...values } : e)));
+
+  const patchTable = (values: Partial<Table>) =>
+    setElements(slide.elements.map((e) => (selected.includes(e.id) && e.type === "table" ? { ...e, ...values } : e)));
+  function changeTable(axis: "row" | "col", offset: 0 | 1, add: boolean) {
+    const [target] = tables;
+    if (!target) return;
+    const { cells } = target;
+    const at = Math.min(cell[axis], (axis === "row" ? cells.length : cells[0].length) - 1);
+    editing = null;
+    setElements(slide.elements.map((e) => (e === target ? resizeTable(target, axis, at + offset, add) : e)));
+  }
+  const tableActions = [
+    { label: "Insertar fila encima", onselect: () => changeTable("row", 0, true) },
+    { label: "Insertar fila debajo", onselect: () => changeTable("row", 1, true) },
+    { label: "Insertar columna a la izquierda", onselect: () => changeTable("col", 0, true) },
+    { label: "Insertar columna a la derecha", onselect: () => changeTable("col", 1, true) },
+    { label: "Eliminar fila", onselect: () => changeTable("row", 0, false) },
+    { label: "Eliminar columna", onselect: () => changeTable("col", 0, false) },
+  ];
+  function addTable(rows: number, cols: number) {
+    const next = table(rows, cols);
+    add(next);
+    cell = { row: 0, col: 0 };
+    editing = next.id;
+  }
+
+  const paste = () => copied.length && add(...copied.map((c) => copyElement(c, 16)));
+  function oncontextmenu(e: MouseEvent) {
+    const items: ContextItem[] = picked.length
+      ? [
+          { label: "Cortar", keys: "Ctrl+X", onselect: () => ((copied = picked), remove()) },
+          { label: "Copiar", keys: "Ctrl+C", onselect: () => (copied = picked) },
+          { label: "Pegar", keys: "Ctrl+V", disabled: !copied.length, onselect: paste },
+          { label: "Duplicar", keys: "Ctrl+D", onselect: duplicate },
+          "-",
+          ...(tables.length === 1 ? [...tableActions, "-" as const] : []),
+          { label: "Traer al frente", keys: "Ctrl+Mayús+Arriba", onselect: () => reorder(true) },
+          { label: "Enviar al fondo", keys: "Ctrl+Mayús+Abajo", onselect: () => reorder(false) },
+          "-",
+          { label: "Eliminar", keys: "Supr", onselect: remove },
+        ]
+      : [
+          { label: "Pegar", keys: "Ctrl+V", disabled: !copied.length, onselect: paste },
+          { label: "Seleccionar todo", keys: "Ctrl+A", onselect: () => (selected = slide.elements.map((s) => s.id)) },
+          "-",
+          { label: "Añadir texto", onselect: addText },
+          { label: "Añadir imagen", onselect: () => pickImage().then((f) => f && addImages([f])) },
+          { label: "Diapositiva nueva", keys: "Ctrl+M", onselect: () => insertSlide(newSlide(layouts[1].elements())) },
+        ];
+    menu = { x: e.clientX, y: e.clientY, items };
+  }
 
   function add(...elements: Element[]) {
     setElements([...slide.elements, ...elements]);
@@ -175,6 +238,13 @@
     change({ ...deck, slides: deck.slides.toSpliced(from, 1).toSpliced(to, 0, moved) });
     select(to);
   }
+
+  const slideActions = (s: Slide, i: number) => [
+    { label: "Duplicar", icon: Copy, onselect: () => insertSlide(copySlide(s), i + 1) },
+    { label: "Subir", icon: ArrowUp, onselect: () => moveSlide(i, i - 1), disabled: i === 0 },
+    { label: "Bajar", icon: ArrowDown, onselect: () => moveSlide(i, i + 1), disabled: i === deck.slides.length - 1 },
+    { label: "Eliminar", icon: Trash2, onselect: () => deleteSlide(i) },
+  ];
 
   function addText() {
     const text = box({ x: 330, y: 230, w: 300, h: 80, placeholder: "Texto" });
@@ -280,6 +350,7 @@
     const formats: Record<string, (() => void) | false> = {
       b: texts.length > 0 && (() => patch({ bold: !texts[0].bold })),
       i: texts.length > 0 && (() => patch({ italic: !texts[0].italic })),
+      u: texts.length > 0 && (() => patch({ underline: !texts[0].underline })),
       l: align("left"),
       e: align("center"),
       r: align("right"),
@@ -317,7 +388,7 @@
               delete: remove,
               backspace: remove,
               escape: () => (selected = []),
-              enter: texts.length === 1 && (() => (editing = texts[0].id)),
+              enter: picked.length === 1 && texts.length + tables.length === 1 && (() => (editing = picked[0].id)),
               arrowleft: () => nudge(-step, 0),
               arrowright: () => nudge(step, 0),
               arrowup: () => nudge(0, -step),
@@ -335,7 +406,7 @@
     if (mod && key === "v") {
       // Not prevented, so that the paste event brings images from other programs.
       clearTimeout(pasting);
-      pasting = setTimeout(() => copied.length && add(...copied.map((c) => copyElement(c, 16))), 30);
+      pasting = setTimeout(paste, 30);
       return;
     }
     // On a button, these keys are for the button.
@@ -374,6 +445,7 @@
     <Menu label="Formas" items={shapes.map(({ shape, label }) => ({ label, onselect: () => addShape(shape) }))}>
       {#snippet trigger()}<Shapes size={16} />{/snippet}
     </Menu>
+    <TablePicker onpick={addTable} />
     <ToolButton label="Imagen" icon={ImageIcon} onclick={() => pickImage().then((f) => f && addImages([f]))} />
     <i></i>
     {#if picked.length}
@@ -383,6 +455,7 @@
         </select>
         <ToolButton label="Negrita (Ctrl+B)" icon={Bold} pressed={texts[0].bold} onclick={() => patch({ bold: !texts[0].bold })} />
         <ToolButton label="Cursiva (Ctrl+I)" icon={Italic} pressed={texts[0].italic} onclick={() => patch({ italic: !texts[0].italic })} />
+        <ToolButton label="Subrayado (Ctrl+U)" icon={Underline} pressed={!!texts[0].underline} onclick={() => patch({ underline: !texts[0].underline })} />
         <ToolButton label="Viñetas" icon={List} pressed={texts[0].bullets} onclick={() => patch({ bullets: !texts[0].bullets })} />
         <ColorPicker label="Color del texto" icon={Baseline} {own} value={swatch(texts[0].color)} onchange={(c) => patch({ color: toColor(c) ?? "text" })} />
         <ToolButton label="Alinear a la izquierda" icon={AlignLeft} pressed={texts[0].align === "left"} onclick={() => patch({ align: "left" })} />
@@ -428,6 +501,25 @@
             onchange={(c) => patch({ stroke: toColor(c) })}
           />
         {/if}
+      {/if}
+      {#if tables.length}
+        {const [t] = $derived(tables)}
+        <select aria-label="Tamaño del texto" value={t.size} onchange={(e) => patchTable({ size: Number(e.currentTarget.value) })}>
+          {#each sizes.includes(t.size) ? sizes : [...sizes, t.size].sort((a, b) => a - b) as s (s)}<option value={s}>{s}</option>{/each}
+        </select>
+        <ColorPicker label="Color de la tabla" icon={PaintBucket} {own} value={swatch(t.accent)} onchange={(c) => patchTable({ accent: toColor(c) ?? "accent" })} />
+        <ColorPicker label="Color del texto" icon={Baseline} {own} value={swatch(t.color)} onchange={(c) => patchTable({ color: toColor(c) ?? "text" })} />
+        <ToolButton label="Fila de encabezado" icon={PanelTop} pressed={t.header} onclick={() => patchTable({ header: !t.header })} />
+        <ToolButton label="Filas alternas" icon={Rows3} pressed={t.striped} onclick={() => patchTable({ striped: !t.striped })} />
+        <ToolButton label="Alinear a la izquierda" icon={AlignLeft} pressed={t.align === "left"} onclick={() => patchTable({ align: "left" })} />
+        <ToolButton label="Centrar" icon={AlignCenter} pressed={t.align === "center"} onclick={() => patchTable({ align: "center" })} />
+        <ToolButton label="Alinear a la derecha" icon={AlignRight} pressed={t.align === "right"} onclick={() => patchTable({ align: "right" })} />
+        {#if tables.length === 1}
+          <Menu label="Filas y columnas" items={tableActions}>
+            {#snippet trigger()}Filas y columnas{/snippet}
+          </Menu>
+        {/if}
+        <i></i>
       {/if}
       <Menu
         label="Colocar en la diapositiva"
@@ -513,6 +605,11 @@
           <li
             class={{ over: over === i && dragged !== i, below: dragged !== null && dragged < i }}
             draggable="true"
+            oncontextmenu={(e) => {
+              e.preventDefault();
+              select(i);
+              menu = { x: e.clientX, y: e.clientY, items: slideActions(s, i) };
+            }}
             ondragstart={(e) => {
               dragged = i;
               e.dataTransfer?.setData("text/plain", "");
@@ -535,12 +632,7 @@
             <div class="menu">
               <Menu
                 label="Acciones de la diapositiva {i + 1}"
-                items={[
-                  { label: "Duplicar", icon: Copy, onselect: () => insertSlide(copySlide(s), i + 1) },
-                  { label: "Subir", icon: ArrowUp, onselect: () => moveSlide(i, i - 1), disabled: i === 0 },
-                  { label: "Bajar", icon: ArrowDown, onselect: () => moveSlide(i, i + 1), disabled: i === deck.slides.length - 1 },
-                  { label: "Eliminar", icon: Trash2, onselect: () => deleteSlide(i) },
-                ]}
+                items={slideActions(s, i)}
               />
             </div>
           </li>
@@ -557,6 +649,15 @@
         onchange={(elements) => setElements(elements)}
         onedit={(id, text) =>
           setElements(slide.elements.map((e) => (e.id === id ? ({ ...e, text } as Element) : e)), `text ${id}`)}
+        oncell={(id, row, col, text) =>
+          setElements(
+            slide.elements.map((e) =>
+              e.id === id && e.type === "table" ? { ...e, cells: e.cells.map((r, i) => (i === row ? r.with(col, text) : r)) } : e,
+            ),
+            `cell ${id} ${row} ${col}`,
+          )}
+        oncellfocus={(row, col) => (cell = { row, col })}
+        {oncontextmenu}
         ondropfiles={(files, x, y) => addImages(files, x, y)}
       />
       <textarea
@@ -570,6 +671,7 @@
   </div>
 </EditorFrame>
 
+<ContextMenu bind:menu />
 {#if presenting}
   <Present
     {deck}

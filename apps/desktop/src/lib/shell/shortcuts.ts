@@ -74,7 +74,7 @@ export const shortcuts: { title: string; href?: string; keys: Shortcut[] }[] = [
       ["Tab", "Seleccionar el elemento siguiente"],
       ["Intro", "Escribir en el elemento"],
       ["Flechas", "Mover el elemento (con Mayús, más deprisa)"],
-      ["Ctrl+B y Ctrl+I", "Negrita y cursiva"],
+      ["Ctrl+B, Ctrl+I, Ctrl+U", "Negrita, cursiva, subrayado"],
       ["Ctrl+L, E, R", "Alinear a la izquierda, centro, derecha"],
       ["Ctrl+> y Ctrl+<", "Letra más grande o más pequeña"],
       ["Ctrl+Mayús+Arriba y Abajo", "Traer al frente o enviar al fondo"],

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { HEIGHT, isLine, WIDTH, type Element, type Slide, type ThemeId } from "./deck";
   import SlideView from "./SlideView.svelte";
 
@@ -9,9 +10,23 @@
     editing: string | null;
     onchange: (elements: Element[]) => void;
     onedit: (id: string, text: string) => void;
+    oncell: (id: string, row: number, col: number, text: string) => void;
+    oncellfocus: (row: number, col: number) => void;
+    oncontextmenu: (e: MouseEvent) => void;
     ondropfiles: (files: FileList, x: number, y: number) => void;
   }
-  let { slide, theme, selected = $bindable(), editing = $bindable(), onchange, onedit, ondropfiles }: Props = $props();
+  let {
+    slide,
+    theme,
+    selected = $bindable(),
+    editing = $bindable(),
+    onchange,
+    onedit,
+    oncell,
+    oncellfocus,
+    oncontextmenu,
+    ondropfiles,
+  }: Props = $props();
 
   const MARGIN = 24;
   let area = $state({ width: 0, height: 0 });
@@ -31,7 +46,7 @@
   const corners = ["nw", "ne", "se", "sw"];
   function handles(e: Element) {
     if (e.type === "image") return corners;
-    if (isLine(e)) return e.rising ? ["sw", "ne"] : ["nw", "se"];
+    if (e.type === "box" && isLine(e)) return e.rising ? ["sw", "ne"] : ["nw", "se"];
     return [...corners, "n", "e", "s", "w"];
   }
 
@@ -189,11 +204,23 @@
     startMove(e);
   }
 
-  function ondblclick() {
+  function ondblclick(e: MouseEvent) {
     const element = slide.elements.find((s) => s.id === pressed);
-    if (element?.type !== "box" || isLine(element) || editing === element.id) return;
+    if (!element || element.type === "image" || isLine(element) || editing === element.id) return;
     selected = [element.id];
     editing = element.id;
+    if (element.type !== "table") return;
+    tick().then(() => document.elementFromPoint(e.clientX, e.clientY)?.querySelector<HTMLElement>(".input")?.focus());
+  }
+
+  function onmenu(e: MouseEvent) {
+    const id = (e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id;
+    // While typing, the menu of the system has the dictionary.
+    if (id && id === editing) return;
+    e.preventDefault();
+    if (!id) selected = [];
+    else if (!selected.includes(id)) selected = [id];
+    oncontextmenu(e);
   }
 </script>
 
@@ -205,6 +232,7 @@
     bind:this={frame}
     {onpointerdown}
     {ondblclick}
+    oncontextmenu={onmenu}
     ondragover={(e) => e.preventDefault()}
     ondrop={(e) => {
       e.preventDefault();
@@ -219,6 +247,8 @@
       {editing}
       placeholders
       onedit={(text) => editing && onedit(editing, text)}
+      oncell={(row, col, text) => editing && oncell(editing, row, col, text)}
+      {oncellfocus}
     />
     {#each picked as e (e.id)}
       <div
