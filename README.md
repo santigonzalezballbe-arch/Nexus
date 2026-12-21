@@ -8,7 +8,7 @@ An offline-first desktop office suite: Writer, Sheets, Slides, Files, Calendar a
 
 ## Status
 
-Milestones 1 to 4 are done. The app opens on a dashboard with quick create and recent items. Files manages `Documents/Nexus Office` and any folder you add. Settings has the theme and backup and restore of `nexus.db`.
+Milestones 1 to 5 are done. The app opens on a dashboard with quick create and recent items. Files manages `Documents/Nexus Office` and any folder you add. Settings has the theme and backup and restore of `nexus.db`. Writer edits `.nxdoc` files (JSON) with autosave, imports `.docx`, `.html`, `.txt` and `.md`, and exports PDF and HTML.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -17,8 +17,8 @@ Milestones 1 to 4 are done. The app opens on a dashboard with quick create and r
 | 2 | Design system: tokens, themes, components, dashboard | Done |
 | 3 | Local database (workspaces, recents, metadata) | Done |
 | 4 | Nexus Files | Done |
-| 5 | Nexus Writer | Next |
-| 6 | Nexus Sheets (formula engine in Rust, Rattle twin on Linux) | |
+| 5 | Nexus Writer | Done |
+| 6 | Nexus Sheets (formula engine in Rust, Rattle twin on Linux) | Next |
 | 7 | Nexus Slides | |
 | 8 | Nexus Calendar | |
 | 9 | Nexus Sites | |

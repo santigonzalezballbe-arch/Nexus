@@ -12,13 +12,13 @@
 
   const views = [
     { href: "/", label: "Inicio", icon: House },
+    { href: "/writer", label: "Writer", icon: FileText, color: "var(--app-writer)" },
     { href: "/files", label: "Files", icon: Folder, color: "var(--app-files)" },
     { href: "/settings", label: "Ajustes", icon: Settings },
   ];
 
   // Plain text, not links: an app moves up to `views` in the milestone that builds it.
   const upcoming = [
-    { label: "Writer", icon: FileText, color: "var(--app-writer)" },
     { label: "Sheets", icon: Sheet, color: "var(--app-sheets)" },
     { label: "Slides", icon: Presentation, color: "var(--app-slides)" },
     { label: "Calendar", icon: CalendarDays, color: "var(--app-calendar)" },

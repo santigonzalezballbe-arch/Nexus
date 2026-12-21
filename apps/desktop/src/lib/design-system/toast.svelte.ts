@@ -20,6 +20,9 @@ export function toast(message: string, action?: Toast["action"]) {
 }
 
 /** Errors stay until dismissed, so they cannot be missed. */
-export function toastError(error: unknown) {
-  toasts.push({ id: nextId++, message: String(error), tone: "error" });
+export function toastError(error: unknown, action?: Toast["action"]) {
+  const message = String(error);
+  const repeated = toasts.find((t) => t.message === message);
+  if (repeated) dismiss(repeated.id);
+  toasts.push({ id: nextId++, message, tone: "error", action });
 }

@@ -87,6 +87,8 @@ pub fn run() {
             files::list_folder,
             files::remember_item,
             files::rename_item,
+            files::rename_recent,
+            files::read_file,
             files::move_item,
             files::trash_item,
             files::read_document,

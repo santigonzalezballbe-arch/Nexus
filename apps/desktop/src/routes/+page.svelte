@@ -11,6 +11,7 @@
   import { greeting } from "$lib/time";
 
   const tiles: { kind: ipc.NewItemKind; label: string; detail: string; title: string }[] = [
+    { kind: "document", label: "Documento", detail: "Nexus Writer", title: "Nuevo documento" },
     { kind: "folder", label: "Carpeta", detail: "En tus documentos", title: "Nueva carpeta" },
   ];
 

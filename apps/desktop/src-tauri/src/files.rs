@@ -272,6 +272,20 @@ pub fn rename_item(app: AppHandle, db: State<'_, Db>, at: Location, name: String
 }
 
 #[tauri::command(async)]
+pub fn rename_recent(db: State<'_, Db>, id: i64, name: String) -> Result<RecentItem, Error> {
+    let from = existing_recent(&db, id)?;
+    let to = library::rename(&from, &name)?;
+    db.move_recents(&from, &to)?;
+    remember(&db, &to)
+}
+
+/// Reads any recent as bytes, to import it.
+#[tauri::command(async)]
+pub fn read_file(db: State<'_, Db>, id: i64) -> Result<tauri::ipc::Response, Error> {
+    Ok(tauri::ipc::Response::new(fs::read(existing_recent(&db, id)?)?))
+}
+
+#[tauri::command(async)]
 pub fn move_item(app: AppHandle, db: State<'_, Db>, at: Location, to: Location) -> Result<(), Error> {
     let from = resolve_item(&app, &db, &at)?;
     db.move_recents(&from, &library::move_into(&from, &resolve(&app, &db, &to)?)?)

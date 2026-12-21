@@ -1,0 +1,174 @@
+import type { JSONContent } from "@tiptap/core";
+import type { Content, ContentText, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
+
+/** CSS pixels to points. */
+const PT = 0.75;
+const PAGE_WIDTH = 595.28;
+const MARGIN = 64;
+const headingSizes: Record<number, number> = { 1: 22, 2: 16.5, 3: 13.5 };
+
+export function toPdf(doc: JSONContent, title: string): TDocumentDefinitions {
+  return {
+    info: { title },
+    pageSize: "A4",
+    pageMargins: MARGIN,
+    defaultStyle: { fontSize: 11, lineHeight: 1.35 },
+    content: blocks(doc.content, PAGE_WIDTH - 2 * MARGIN),
+  };
+}
+
+const blocks = (nodes: JSONContent[] = [], width: number): Content[] => nodes.map((n) => block(n, width));
+
+function block(node: JSONContent, width: number): Content {
+  const { attrs = {} } = node;
+  switch (node.type) {
+    case "paragraph":
+      return { text: inline(node), alignment: attrs.textAlign ?? "left", margin: [0, 0, 0, 7] };
+    case "heading":
+      return {
+        text: inline(node),
+        alignment: attrs.textAlign ?? "left",
+        fontSize: headingSizes[attrs.level] ?? 13.5,
+        bold: true,
+        lineHeight: 1.15,
+        margin: [0, 10, 0, 6],
+        headlineLevel: 1,
+      };
+    case "bulletList":
+      return { ul: items(node, width), margin: [0, 0, 0, 7] };
+    case "orderedList":
+      return { ol: items(node, width), start: attrs.start ?? 1, margin: [0, 0, 0, 7] };
+    case "taskList":
+      return { stack: (node.content ?? []).map((item) => task(item, width)), margin: [0, 0, 0, 7] };
+    case "blockquote":
+      return {
+        table: { widths: ["*"], body: [[{ stack: blocks(node.content, width - 14), color: "#5f6167" }]] },
+        layout: {
+          hLineWidth: () => 0,
+          vLineWidth: (i) => (i ? 0 : 2),
+          vLineColor: () => "#c9cbd0",
+          paddingLeft: () => 12,
+        },
+        margin: [0, 0, 0, 7],
+      };
+    case "codeBlock":
+      return {
+        table: {
+          widths: ["*"],
+          body: [[{ text: plain(node), fontSize: 9.5, preserveLeadingSpaces: true, fillColor: "#f3f3f1" }]],
+        },
+        layout: { defaultBorder: false, paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 6 },
+        margin: [0, 0, 0, 7],
+      };
+    case "horizontalRule":
+      return {
+        canvas: [{ type: "line", x1: 0, y1: 0, x2: width, y2: 0, lineWidth: 0.7, lineColor: "#c9cbd0" }],
+        margin: [0, 7, 0, 14],
+      };
+    case "image":
+      return attrs.src?.startsWith("data:image/")
+        ? { image: attrs.src, width: Math.min(width, (attrs.width ?? 480) * PT), margin: [0, 3, 0, 10] }
+        : { text: attrs.alt ?? "" };
+    case "table":
+      return table(node, width);
+    default:
+      return { stack: blocks(node.content, width) };
+  }
+}
+
+const items = (list: JSONContent, width: number): Content[] =>
+  (list.content ?? []).map((item) => ({ stack: tight(blocks(item.content, width - 14)) }));
+
+/** List items sit closer together than paragraphs. */
+const tight = (content: Content[]) =>
+  content.map((c) => (typeof c === "object" && "text" in c ? { ...c, margin: [0, 0, 0, 2] } : c) as Content);
+
+function task(item: JSONContent, width: number): Content {
+  const box = { type: "rect" as const, x: 0, y: 2.5, w: 8, h: 8, r: 1.5, lineWidth: 0.8, lineColor: "#5f6167" };
+  const check = {
+    type: "polyline" as const,
+    points: [
+      { x: 1.8, y: 6.6 },
+      { x: 3.4, y: 8.4 },
+      { x: 6.4, y: 4.6 },
+    ],
+    lineWidth: 1.1,
+    lineColor: "#1b1c1f",
+  };
+  return {
+    columns: [
+      { width: 10, canvas: item.attrs?.checked ? [box, check] : [box] },
+      { width: "*", stack: tight(blocks(item.content, width - 16)) },
+    ],
+    columnGap: 6,
+  };
+}
+
+function table(node: JSONContent, width: number): Content {
+  const rows = node.content ?? [];
+  const columns = (rows[0]?.content ?? []).reduce((n, cell) => n + (cell.attrs?.colspan ?? 1), 0);
+  const widths: (number | null)[] = Array(columns).fill(null);
+  const body: TableCell[][] = rows.map(() => Array(columns).fill(null));
+
+  rows.forEach((row, r) => {
+    let c = 0;
+    for (const cell of row.content ?? []) {
+      // Skip places taken by cells that span from the left or from above.
+      while (body[r][c]) c++;
+      const { colspan = 1, rowspan = 1, colwidth } = cell.attrs ?? {};
+      for (let y = r; y < Math.min(rows.length, r + rowspan); y++) {
+        for (let x = c; x < Math.min(columns, c + colspan); x++) body[y][x] = {};
+      }
+      (colwidth as number[] | null)?.forEach((w, i) => (widths[c + i] ??= w * PT));
+      const header = cell.type === "tableHeader";
+      body[r][c] = {
+        stack: tight(blocks(cell.content, width / columns - 10)),
+        colSpan: colspan,
+        rowSpan: rowspan,
+        ...(header && { bold: true, fillColor: "#f3f3f1" }),
+      };
+      c += colspan;
+    }
+    for (let x = 0; x < columns; x++) body[r][x] ??= {};
+  });
+
+  // Resized columns keep their width unless together they no longer fit the page.
+  const fixed = widths.reduce<number>((sum, w) => sum + (w ?? 0), 0);
+  const fits = fixed + widths.filter((w) => w === null).length * 40 + columns * 11 <= width;
+  return {
+    table: { widths: widths.map((w) => (fits && w ? w : "*")), body },
+    layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => "#c9cbd0", vLineColor: () => "#c9cbd0" },
+    margin: [0, 3, 0, 10],
+  };
+}
+
+const plain = (node: JSONContent): string =>
+  node.type === "hardBreak" ? "\n" : (node.text ?? (node.content ?? []).map(plain).join(""));
+
+function inline(node: JSONContent): Content[] {
+  // An empty line still takes up its height.
+  if (!node.content?.length) return [{ text: " " }];
+  return node.content.map((child) => {
+    const run: ContentText = { text: plain(child), preserveLeadingSpaces: true };
+    const decoration: ("underline" | "lineThrough")[] = [];
+    for (const { type, attrs = {} } of child.marks ?? []) {
+      if (type === "bold") run.bold = true;
+      if (type === "italic") run.italics = true;
+      if (type === "underline") decoration.push("underline");
+      if (type === "strike") decoration.push("lineThrough");
+      if (type === "code") run.background = "#f3f3f1";
+      if (type === "highlight") run.background = attrs.color ?? "#fdf0b5";
+      if (type === "link") {
+        run.link = attrs.href;
+        run.color ??= "#2a5fd0";
+        decoration.push("underline");
+      }
+      if (type === "textStyle") {
+        if (attrs.color) run.color = attrs.color;
+        if (attrs.fontSize) run.fontSize = parseFloat(attrs.fontSize) * PT;
+      }
+    }
+    if (decoration.length) run.decoration = decoration;
+    return run;
+  });
+}

@@ -66,6 +66,9 @@ export const renameItem = (at: Location, name: string) => invoke<void>("rename_i
 export const moveItem = (at: Location, to: Location) => invoke<void>("move_item", { at, to });
 export const trashItem = (at: Location) => invoke<void>("trash_item", { at });
 
+export const renameRecent = (id: number, name: string) => invoke<RecentItem>("rename_recent", { id, name });
+export const readFile = (id: number) => invoke<ArrayBuffer>("read_file", { id });
+
 export interface Document {
   item: RecentItem;
   content: string;

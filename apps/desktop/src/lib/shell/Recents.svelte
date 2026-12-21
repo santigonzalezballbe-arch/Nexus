@@ -10,16 +10,19 @@
 
   interface Props {
     items: RecentItem[];
+    /** Offers tabs by kind. */
+    filters?: boolean;
     onopen: (item: RecentItem) => void;
     onreveal: (item: RecentItem) => void;
     onremove: (item: RecentItem) => void;
   }
-  let { items, onopen, onreveal, onremove }: Props = $props();
+  let { items, filters = true, onopen, onreveal, onremove }: Props = $props();
 
-  const filters: { value: "all" | ItemKind; label: string }[] = [
+  const tabs: { value: "all" | ItemKind; label: string }[] = [
     { value: "all", label: "Todo" },
     { value: "document", label: "Documentos" },
     { value: "sheet", label: "Hojas" },
+    { value: "slides", label: "Presentaciones" },
     { value: "folder", label: "Carpetas" },
   ];
   let filter = $state<"all" | ItemKind>("all");
@@ -29,12 +32,12 @@
 <section aria-labelledby="recents-title">
   <header>
     <h2 id="recents-title">Recientes</h2>
-    {#if items.length}
-      <Tabs label="Filtrar recientes" tabs={filters} bind:value={filter} panel="recents" />
+    {#if filters && items.length}
+      <Tabs label="Filtrar recientes" {tabs} bind:value={filter} panel="recents" />
     {/if}
   </header>
 
-  <div id="recents" role={items.length ? "tabpanel" : undefined} aria-labelledby="recents-title">
+  <div id="recents" role={filters && items.length ? "tabpanel" : undefined} aria-labelledby="recents-title">
     {#if shown.length}
       <ul>
         {#each shown as item (item.id)}
