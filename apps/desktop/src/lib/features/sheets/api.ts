@@ -7,11 +7,26 @@ export type NumberFormat = "general" | "number" | "percent" | "currency" | "date
 export interface Format {
   bold?: boolean;
   italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  /** Breaks long texts into lines. */
+  wrap?: boolean;
+  /** Text size in pixels. */
+  size?: number | null;
+  /** Sides with a line: 1 top, 2 right, 4 bottom, 8 left. */
+  borders?: number;
   align?: "left" | "center" | "right" | null;
   color?: string | null;
   fill?: string | null;
   number?: NumberFormat;
   decimals?: number | null;
+  /** ISO code. Euros if missing. */
+  currency?: string | null;
+}
+/** Changes to a format. Missing properties stay as they are. */
+export interface FormatPatch extends Omit<Format, "borders"> {
+  bordersOn?: number;
+  bordersOff?: number;
 }
 
 export interface Cell {
@@ -52,6 +67,10 @@ export interface Filter {
 export interface SheetInfo {
   name: string;
   widths: [col: number, width: number][];
+  heights: [row: number, height: number][];
+  merges: Range[];
+  /** How many stay in view when scrolling. */
+  frozen: [rows: number, cols: number];
   charts: Chart[];
   filter: Filter | null;
   hiddenRows: number[];
@@ -70,9 +89,15 @@ export interface Book {
 export type Edit =
   | { type: "set"; sheet: number; cells: { row: number; col: number; raw: string }[] }
   | { type: "clear"; sheet: number; range: Range }
-  | { type: "format"; sheet: number; range: Range; format: Format }
+  | { type: "format"; sheet: number; range: Range; format: FormatPatch }
+  | { type: "clearFormat"; sheet: number; range: Range }
   | { type: "copy"; fromSheet: number; from: Range; sheet: number; to: Range }
-  | { type: "width"; sheet: number; col: number; width: number }
+  | { type: "widths" | "heights"; sheet: number; sizes: [at: number, size: number | null][] }
+  | { type: "table"; sheet: number; range: Range; color: string; ink: string; stripe: string }
+  | { type: "merge"; sheet: number; range: Range; join: boolean }
+  | { type: "freeze"; sheet: number; rows: number; cols: number }
+  /** Undone together. */
+  | { type: "batch"; edits: Edit[] }
   | { type: "rows" | "cols"; sheet: number; at: number; count: number }
   | { type: "sort"; sheet: number; range: Range; col: number; descending: boolean }
   | { type: "filter"; sheet: number; filter: Filter | null }
@@ -91,3 +116,6 @@ export const filterOptions = (sheet: number, range: Range, col: number) =>
 export const editBook = (edit: Edit) => invoke<Book>("sheet_edit", { edit });
 export const importSheet = () => invoke<RecentItem | null>("sheet_import");
 export const toExcel = async () => new Uint8Array(await invoke<number[]>("sheet_to_excel"));
+/** Where Ctrl and an arrow go. */
+export const edge = (sheet: number, row: number, col: number, down: number, right: number) =>
+  invoke<[row: number, col: number]>("sheet_edge", { sheet, row, col, down, right });

@@ -36,6 +36,10 @@ pub fn serialize(book: Workbook) -> Result<String, Error> {
 pub struct SheetInfo {
     name: String,
     widths: Vec<(u32, u32)>,
+    heights: Vec<(u32, u32)>,
+    merges: Vec<Range>,
+    /// Rows and columns that stay in view.
+    frozen: (u32, u32),
     charts: Vec<Chart>,
     filter: Option<Filter>,
     hidden_rows: Vec<u32>,
@@ -59,6 +63,9 @@ fn info(editor: &Editor, changed: bool) -> BookInfo {
         SheetInfo {
             name: s.name.clone(),
             widths: s.widths.iter().map(|(c, w)| (*c, *w)).collect(),
+            heights: s.heights.iter().map(|(r, h)| (*r, *h)).collect(),
+            merges: s.merges.clone(),
+            frozen: s.frozen,
             charts: s.charts.clone(),
             filter: s.filter.clone(),
             hidden_rows: editor.hidden_rows(i),
@@ -77,7 +84,14 @@ pub enum Edit {
     Clear { sheet: usize, range: Range },
     Format { sheet: usize, range: Range, format: FormatPatch },
     Copy { from_sheet: usize, from: Range, sheet: usize, to: Range },
-    Width { sheet: usize, col: u32, width: u32 },
+    ClearFormat { sheet: usize, range: Range },
+    /// Sizes in pixels, or null for the default one.
+    Widths { sheet: usize, sizes: Vec<(u32, Option<u32>)> },
+    Heights { sheet: usize, sizes: Vec<(u32, Option<u32>)> },
+    Table { sheet: usize, range: Range, color: String, ink: String, stripe: String },
+    Merge { sheet: usize, range: Range, join: bool },
+    Freeze { sheet: usize, rows: u32, cols: u32 },
+    Batch { edits: Vec<Edit> },
     Rows { sheet: usize, at: u32, count: i64 },
     Cols { sheet: usize, at: u32, count: i64 },
     Sort { sheet: usize, range: Range, col: u32, descending: bool },
@@ -144,29 +158,55 @@ pub fn sheet_filter_options(
     with(&open, |e| e.filter_options(sheet, range, col))
 }
 
+/// Where Ctrl and an arrow go from a cell.
+#[tauri::command(async)]
+pub fn sheet_edge(
+    open: State<'_, OpenSheet>,
+    sheet: usize,
+    row: u32,
+    col: u32,
+    down: i64,
+    right: i64,
+) -> Result<(u32, u32), Error> {
+    with(&open, |e| e.edge(sheet, row, col, down, right))
+}
+
 #[tauri::command(async)]
 pub fn sheet_edit(open: State<'_, OpenSheet>, edit: Edit) -> Result<BookInfo, Error> {
     with(&open, |e| {
-        let changed = match edit {
-            Edit::Set { sheet, cells } => e.set_cells(sheet, cells),
-            Edit::Clear { sheet, range } => e.clear(sheet, range),
-            Edit::Format { sheet, range, format } => e.format(sheet, range, &format),
-            Edit::Copy { from_sheet, from, sheet, to } => e.copy(from_sheet, from, sheet, to),
-            Edit::Width { sheet, col, width } => e.set_width(sheet, col, width),
-            Edit::Rows { sheet, at, count } => e.shift_rows(sheet, at, count),
-            Edit::Cols { sheet, at, count } => e.shift_cols(sheet, at, count),
-            Edit::Sort { sheet, range, col, descending } => e.sort(sheet, range, col, descending),
-            Edit::Filter { sheet, filter } => e.set_filter(sheet, filter),
-            Edit::PutChart { sheet, chart } => e.put_chart(sheet, chart),
-            Edit::DeleteChart { sheet, id } => e.delete_chart(sheet, id),
-            Edit::AddSheet => e.add_sheet(),
-            Edit::RenameSheet { sheet, name } => e.rename_sheet(sheet, &name),
-            Edit::DeleteSheet { sheet } => e.delete_sheet(sheet),
-            Edit::Undo => e.undo(),
-            Edit::Redo => e.redo(),
-        };
+        let changed = apply(e, edit);
         info(e, changed)
     })
+}
+
+/// Returns whether anything changed.
+fn apply(e: &mut Editor, edit: Edit) -> bool {
+    match edit {
+        Edit::Set { sheet, cells } => e.set_cells(sheet, cells),
+        Edit::Clear { sheet, range } => e.clear(sheet, range),
+        Edit::Format { sheet, range, format } => e.format(sheet, range, &format),
+        Edit::ClearFormat { sheet, range } => e.clear_format(sheet, range),
+        Edit::Copy { from_sheet, from, sheet, to } => e.copy(from_sheet, from, sheet, to),
+        Edit::Widths { sheet, sizes } => e.set_widths(sheet, &sizes),
+        Edit::Heights { sheet, sizes } => e.set_heights(sheet, &sizes),
+        Edit::Table { sheet, range, color, ink, stripe } => e.style_table(sheet, range, &color, &ink, &stripe),
+        Edit::Merge { sheet, range, join } => e.merge(sheet, range, join),
+        Edit::Freeze { sheet, rows, cols } => e.freeze(sheet, rows, cols),
+        Edit::Rows { sheet, at, count } => e.shift_rows(sheet, at, count),
+        Edit::Cols { sheet, at, count } => e.shift_cols(sheet, at, count),
+        Edit::Sort { sheet, range, col, descending } => e.sort(sheet, range, col, descending),
+        Edit::Filter { sheet, filter } => e.set_filter(sheet, filter),
+        Edit::PutChart { sheet, chart } => e.put_chart(sheet, chart),
+        Edit::DeleteChart { sheet, id } => e.delete_chart(sheet, id),
+        Edit::AddSheet => e.add_sheet(),
+        Edit::RenameSheet { sheet, name } => e.rename_sheet(sheet, &name),
+        Edit::DeleteSheet { sheet } => e.delete_sheet(sheet),
+        Edit::Batch { edits } => e.as_one(|e| edits.into_iter().for_each(|edit| {
+            apply(e, edit);
+        })),
+        Edit::Undo => e.undo(),
+        Edit::Redo => e.redo(),
+    }
 }
 
 /// Lets the user pick an Excel, OpenDocument or CSV file and makes a .nxsheet copy in the library.

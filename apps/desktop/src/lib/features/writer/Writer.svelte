@@ -551,8 +551,7 @@
         runSearch(findNext);
       }}
     >
-      <!-- svelte-ignore a11y_autofocus -->
-      <input placeholder="Buscar" aria-label="Buscar" bind:value={find.search} autofocus />
+      <input placeholder="Buscar" aria-label="Buscar" bind:value={find.search} {@attach (box) => box.focus()} />
       <span role="status">{find.search ? (matches === 1 ? "1 resultado" : `${matches} resultados`) : ""}</span>
       <ToolButton label="Anterior" icon={ChevronUp} disabled={!matches} onclick={() => runSearch(findPrev)} />
       <ToolButton label="Siguiente" icon={ChevronDown} disabled={!matches} onclick={() => runSearch(findNext)} />

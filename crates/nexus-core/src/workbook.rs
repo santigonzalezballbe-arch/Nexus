@@ -24,6 +24,15 @@ pub struct Sheet {
     /// Widths in pixels of the columns that differ from the default.
     #[serde(with = "column_list")]
     pub widths: BTreeMap<u32, u32>,
+    /// Same for the heights of rows.
+    #[serde(with = "column_list", skip_serializing_if = "BTreeMap::is_empty")]
+    pub heights: BTreeMap<u32, u32>,
+    /// Blocks of cells shown as one. The content is in the first cell.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub merges: Vec<Range>,
+    /// Rows and columns at the start that stay in view.
+    #[serde(skip_serializing_if = "is_default")]
+    pub frozen: (u32, u32),
     pub charts: Vec<Chart>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub filter: Option<Filter>,
@@ -69,6 +78,19 @@ pub struct Format {
     pub bold: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub italic: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub underline: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub strike: bool,
+    /// Breaks long texts into lines instead of cutting them.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub wrap: bool,
+    /// Text size in pixels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<u8>,
+    /// Sides with a line: 1 top, 2 right, 4 bottom, 8 left.
+    #[serde(skip_serializing_if = "is_default")]
+    pub borders: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub align: Option<Align>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -79,6 +101,9 @@ pub struct Format {
     pub number: NumberFormat,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decimals: Option<u8>,
+    /// ISO code for `NumberFormat::Currency`. Euros if missing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
 }
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
@@ -87,10 +112,18 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
 
 /// Properties to change. Missing ones stay as they are, and null clears the optional ones.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "camelCase")]
 pub struct FormatPatch {
     bold: Option<bool>,
     italic: Option<bool>,
+    underline: Option<bool>,
+    strike: Option<bool>,
+    wrap: Option<bool>,
+    #[serde(deserialize_with = "present")]
+    size: Option<Option<u8>>,
+    /// Sides to add and to remove.
+    borders_on: u8,
+    borders_off: u8,
     #[serde(deserialize_with = "present")]
     align: Option<Option<Align>>,
     #[serde(deserialize_with = "present")]
@@ -100,6 +133,8 @@ pub struct FormatPatch {
     number: Option<NumberFormat>,
     #[serde(deserialize_with = "present")]
     decimals: Option<Option<u8>>,
+    #[serde(deserialize_with = "present")]
+    currency: Option<Option<String>>,
 }
 
 fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
@@ -113,6 +148,16 @@ impl FormatPatch {
         let p = self.clone();
         format.bold = p.bold.unwrap_or(format.bold);
         format.italic = p.italic.unwrap_or(format.italic);
+        format.underline = p.underline.unwrap_or(format.underline);
+        format.strike = p.strike.unwrap_or(format.strike);
+        format.wrap = p.wrap.unwrap_or(format.wrap);
+        format.borders = (format.borders & !p.borders_off) | (p.borders_on & 15);
+        if let Some(v) = p.size {
+            format.size = v.map(|s| s.clamp(6, 96));
+        }
+        if let Some(v) = p.currency {
+            format.currency = v;
+        }
         format.number = p.number.unwrap_or(format.number);
         if let Some(v) = p.align {
             format.align = v;
@@ -139,6 +184,10 @@ pub struct Range {
 }
 
 impl Range {
+    fn overlaps(&self, other: &Self) -> bool {
+        self.top <= other.bottom && other.top <= self.bottom && self.left <= other.right && other.left <= self.right
+    }
+
     fn contains(&self, row: u32, col: u32) -> bool {
         (self.top..=self.bottom).contains(&row) && (self.left..=self.right).contains(&col)
     }
@@ -411,10 +460,116 @@ impl Editor {
         })
     }
 
-    pub fn set_width(&mut self, sheet: usize, col: u32, width: u32) -> bool {
+    /// Runs several edits that the user sees, and undoes, as one.
+    pub fn as_one(&mut self, edits: impl FnOnce(&mut Self)) -> bool {
+        let (before, undo, redo) = (self.book.clone(), self.undo.clone(), self.redo.clone());
+        edits(self);
+        self.undo = undo;
+        if self.book == before {
+            self.redo = redo;
+            return false;
+        }
+        if self.undo.len() == MAX_UNDO {
+            self.undo.remove(0);
+        }
+        self.undo.push(before);
+        true
+    }
+
+    /// Formats of a block, back to plain cells.
+    pub fn clear_format(&mut self, sheet: usize, range: Range) -> bool {
+        let range = range.normalized();
         self.change_sheet(sheet, |s| {
-            s.widths.insert(col, width.clamp(30, 1000));
+            for ((r, c), cell) in &mut s.cells {
+                if range.contains(*r, *c) {
+                    cell.format = Format::default();
+                }
+            }
         })
+    }
+
+    /// Dresses a block as a table: a header in `color`, alternate rows in `stripe`, and lines between rows.
+    pub fn style_table(&mut self, sheet: usize, range: Range, color: &str, ink: &str, stripe: &str) -> bool {
+        let range = range.normalized();
+        self.change_sheet(sheet, |s| {
+            let bottom = range.bottom.min(used(s).0.max(range.top));
+            for r in range.top..=bottom {
+                for c in range.left..=range.right.min(range.left + 500) {
+                    let format = &mut s.cells.entry((r, c)).or_default().format;
+                    let head = r == range.top;
+                    format.bold = head;
+                    format.color = head.then(|| ink.to_owned());
+                    format.fill = match (head, (r - range.top) % 2) {
+                        (true, _) => Some(color.to_owned()),
+                        (_, 0) => Some(stripe.to_owned()),
+                        _ => None,
+                    };
+                    format.borders = if r == bottom { 4 } else { 0 };
+                }
+            }
+        })
+    }
+
+    /// Joins a block into one cell, or separates the joined ones it touches.
+    pub fn merge(&mut self, sheet: usize, range: Range, join: bool) -> bool {
+        let range = range.normalized();
+        self.change_sheet(sheet, |s| {
+            s.merges.retain(|m| !m.overlaps(&range));
+            if !join || (range.top == range.bottom && range.left == range.right) {
+                return;
+            }
+            // Keeps the first text of the block, wherever it is.
+            let inside = |(r, c): &(u32, u32)| range.contains(*r, *c);
+            let first = s.cells.iter().find(|(at, cell)| inside(at) && !cell.raw.is_empty());
+            let raw = first.map(|(_, cell)| cell.raw.clone());
+            for (_, cell) in s.cells.iter_mut().filter(|(at, _)| inside(at)) {
+                cell.raw.clear();
+            }
+            if let Some(raw) = raw {
+                s.cells.entry((range.top, range.left)).or_default().raw = raw;
+            }
+            s.merges.push(range);
+        })
+    }
+
+    pub fn freeze(&mut self, sheet: usize, rows: u32, cols: u32) -> bool {
+        self.change_sheet(sheet, |s| s.frozen = (rows.min(50), cols.min(20)))
+    }
+
+    /// Sets the width of some columns. None goes back to the default.
+    pub fn set_widths(&mut self, sheet: usize, cols: &[(u32, Option<u32>)]) -> bool {
+        self.change_sheet(sheet, |s| set_sizes(&mut s.widths, cols, 30))
+    }
+
+    pub fn set_heights(&mut self, sheet: usize, rows: &[(u32, Option<u32>)]) -> bool {
+        self.change_sheet(sheet, |s| set_sizes(&mut s.heights, rows, 16))
+    }
+
+    /// Where Ctrl and an arrow go: the end of a run of filled cells, or the start of the next one.
+    pub fn edge(&self, sheet: usize, row: u32, col: u32, down: i64, right: i64) -> (u32, u32) {
+        let (rows, cols) = self.used(sheet);
+        let filled = |(r, c): (u32, u32)| *self.values.get(sheet, r, c) != Value::Empty;
+        let next = |(r, c): (u32, u32)| {
+            let r = u32::try_from(i64::from(r) + down).ok().filter(|r| *r < MAX_ROWS)?;
+            let c = u32::try_from(i64::from(c) + right).ok().filter(|c| *c < MAX_COLS)?;
+            Some((r, c))
+        };
+        let mut at = (row, col);
+        let run = filled(at) && next(at).is_some_and(filled);
+        while let Some(to) = next(at) {
+            if run && !filled(to) {
+                break;
+            }
+            if to.0 > rows && down > 0 || to.1 > cols && right > 0 {
+                // Nothing further. Excel goes to the end of the sheet, which is rarely useful.
+                break;
+            }
+            at = to;
+            if !run && filled(at) {
+                break;
+            }
+        }
+        at
     }
 
     /// Inserts (`count > 0`) or deletes (`count < 0`) rows at `at`.
@@ -452,12 +607,18 @@ impl Editor {
             s.charts
                 .retain_mut(|chart| chart.range.shifted(axis, at, count).map(|r| chart.range = r).is_some());
             s.filter = s.filter.take().and_then(|f| f.shifted(axis, at, count));
-            if axis == Axis::Cols {
-                s.widths = std::mem::take(&mut s.widths)
-                    .into_iter()
-                    .filter_map(|(c, w)| Some((refs::shifted(c, at, count, MAX_COLS)?, w)))
-                    .collect();
-            }
+            s.merges.retain_mut(|m| {
+                let moved = m.shifted(axis, at, count);
+                moved.map(|r| *m = r).is_some() && (m.top < m.bottom || m.left < m.right)
+            });
+            let (sizes, max) = match axis {
+                Axis::Rows => (&mut s.heights, MAX_ROWS),
+                Axis::Cols => (&mut s.widths, MAX_COLS),
+            };
+            *sizes = std::mem::take(sizes)
+                .into_iter()
+                .filter_map(|(i, size)| Some((refs::shifted(i, at, count, max)?, size)))
+                .collect();
         })
     }
 
@@ -637,6 +798,15 @@ impl Editor {
             table[(r - area.top) as usize][(c - area.left) as usize] = v.clone();
         }
         table
+    }
+}
+
+fn set_sizes(sizes: &mut BTreeMap<u32, u32>, changes: &[(u32, Option<u32>)], min: u32) {
+    for (at, size) in changes {
+        match size {
+            Some(size) => sizes.insert(*at, (*size).clamp(min, 1000)),
+            None => sizes.remove(at),
+        };
     }
 }
 

@@ -33,6 +33,30 @@ pub enum Error {
     EventGone,
     #[error("La ruta de este archivo contiene caracteres no compatibles.")]
     UnsupportedPath,
+    #[error("Conecta antes una IA en Ajustes.")]
+    AiNotConnected,
+    #[error("El servicio no acepta esta clave. Cópiala otra vez de tu cuenta.")]
+    AiKey,
+    #[error("Tu cuenta no tiene ningún modelo disponible.")]
+    AiNoModels,
+    #[error("Tu cuenta de IA llegó a su límite de uso o no tiene saldo.")]
+    AiLimit,
+    #[error("El servicio de IA está saturado o con problemas. Prueba dentro de un momento.")]
+    AiBusy,
+    #[error("No se pudo conectar con la IA. Comprueba tu conexión a Internet.")]
+    AiOffline,
+    #[error("La IA no quiso hacer este cambio. Prueba a pedirlo de otra forma.")]
+    AiRefused,
+    #[error("Es demasiado para un solo cambio. Rodea una parte más pequeña.")]
+    AiTooLong,
+    #[error("La respuesta de la IA no se pudo leer. Prueba otra vez.")]
+    AiAnswer,
+    #[error("El servicio de IA devolvió un error: {0}")]
+    AiService(String),
+    #[error("Cancelado.")]
+    AiCancelled,
+    #[error("No se pudo usar el llavero de tu sistema, donde se guarda la clave: {0}")]
+    Keychain(String),
 }
 
 impl serde::Serialize for Error {

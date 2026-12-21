@@ -54,10 +54,28 @@ const MIGRATIONS: &[&str] = &[
         done_at INTEGER, -- milliseconds since the Unix epoch
         notes   TEXT NOT NULL
      ) STRICT;",
+    // v5: proposals of the AI that the user accepted or discarded
+    "CREATE TABLE ai_feedback (
+        id          INTEGER PRIMARY KEY,
+        instruction TEXT NOT NULL,
+        result      TEXT NOT NULL, -- start of the text that the AI proposed
+        liked       INTEGER NOT NULL,
+        reason      TEXT NOT NULL
+     ) STRICT;",
 ];
 
 /// Older entries are dropped, so the list and its table stay small.
 const MAX_RECENTS: u32 = 50;
+/// All of them go with each request to the AI, so only the newest are kept.
+const MAX_FEEDBACK: u32 = 20;
+
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct Feedback {
+    pub instruction: String,
+    pub result: String,
+    pub liked: bool,
+    pub reason: String,
+}
 
 pub struct RecentRow {
     pub id: i64,
@@ -92,6 +110,41 @@ impl Db {
                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')",
             params![key, value],
         )?;
+        Ok(())
+    }
+
+    pub fn delete_setting(&self, key: &str) -> Result<(), Error> {
+        self.0.lock().unwrap().execute("DELETE FROM settings WHERE key = ?1", [key])?;
+        Ok(())
+    }
+
+    pub fn add_feedback(&self, f: &Feedback) -> Result<(), Error> {
+        let start = |text: &str| text.trim().chars().take(300).collect::<String>();
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "INSERT INTO ai_feedback (instruction, result, liked, reason) VALUES (?1, ?2, ?3, ?4)",
+            params![start(&f.instruction), start(&f.result), f.liked, start(&f.reason)],
+        )?;
+        tx.execute(
+            "DELETE FROM ai_feedback WHERE id NOT IN (SELECT id FROM ai_feedback ORDER BY id DESC LIMIT ?1)",
+            [MAX_FEEDBACK],
+        )?;
+        Ok(tx.commit()?)
+    }
+
+    /// Newest first.
+    pub fn feedback(&self) -> Result<Vec<Feedback>, Error> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT instruction, result, liked, reason FROM ai_feedback ORDER BY id DESC")?;
+        let rows = stmt.query_map([], |r| {
+            Ok(Feedback { instruction: r.get(0)?, result: r.get(1)?, liked: r.get(2)?, reason: r.get(3)? })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    pub fn clear_feedback(&self) -> Result<(), Error> {
+        self.0.lock().unwrap().execute("DELETE FROM ai_feedback", [])?;
         Ok(())
     }
 
@@ -285,6 +338,21 @@ mod tests {
         let all = paths(&db);
         assert_eq!(all.len(), MAX_RECENTS as usize);
         assert_eq!(all[0], PathBuf::from("/59"));
+    }
+
+    #[test]
+    fn feedback_keeps_the_newest() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(&dir.path().join("nexus.db")).unwrap();
+        for i in 0..25 {
+            let (instruction, result) = (i.to_string(), "á".repeat(400));
+            db.add_feedback(&Feedback { instruction, result, liked: i % 2 == 0, reason: String::new() }).unwrap();
+        }
+        let all = db.feedback().unwrap();
+        assert_eq!(all.len(), MAX_FEEDBACK as usize);
+        assert_eq!((all[0].instruction.as_str(), all[0].liked, all[0].result.chars().count()), ("24", true, 300));
+        db.clear_feedback().unwrap();
+        assert!(db.feedback().unwrap().is_empty());
     }
 
     #[test]

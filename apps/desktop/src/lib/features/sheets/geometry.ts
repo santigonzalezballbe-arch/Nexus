@@ -15,13 +15,15 @@ function countBelow(sorted: number[], value: number): number {
   return low;
 }
 
-/** Turns rows and columns into pixels and back, with custom widths and filtered rows. */
+/** Turns rows and columns into pixels and back, with custom sizes and filtered rows. */
 export class Geometry {
   #widths: Map<number, number>;
+  #heights: Map<number, number>;
   #hidden: number[];
 
   constructor(sheet: SheetInfo) {
     this.#widths = new Map(sheet.widths);
+    this.#heights = new Map(sheet.heights);
     this.#hidden = sheet.hiddenRows;
   }
 
@@ -51,8 +53,26 @@ export class Geometry {
     return row - countBelow(this.#hidden, row);
   }
 
+  height(row: number) {
+    return this.isHidden(row) ? 0 : (this.#heights.get(row) ?? ROW_HEIGHT);
+  }
+
   y(row: number) {
-    return this.index(row) * ROW_HEIGHT;
+    let y = this.index(row) * ROW_HEIGHT;
+    for (const [r, h] of this.#heights) if (r < row && !this.isHidden(r)) y += h - ROW_HEIGHT;
+    return y;
+  }
+
+  /** Position among the visible rows of the one at a height. */
+  indexAt(y: number, count: number) {
+    let low = 0;
+    let high = count - 1;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (this.y(this.rowAt(mid)) <= y) low = mid;
+      else high = mid - 1;
+    }
+    return low;
   }
 
   isHidden(row: number) {

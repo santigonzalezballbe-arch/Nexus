@@ -47,15 +47,24 @@
   }
 </script>
 
+<svelte:window
+  onpointerdowncapture={(e) => {
+    if (menu && !(e.target as Element).closest?.("[data-context-menu]")) menu = null;
+  }}
+  onblur={() => (menu = null)}
+  onresize={() => (menu = null)}
+/>
+
 {#if menu}
   {#key menu}
+    <!-- Not an automatic popover: where the menu opens on the press, the release would close it. -->
     <div
-      popover="auto"
+      popover="manual"
+      data-context-menu
       role="menu"
       tabindex="-1"
       {@attach (panel: HTMLDivElement) => untrack(() => open(panel))}
       {onkeydown}
-      ontoggle={(e) => e.newState === "closed" && (menu = null)}
       oncontextmenu={(e) => e.preventDefault()}
     >
       {#each menu.items as item, i (i)}

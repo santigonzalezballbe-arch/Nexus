@@ -112,6 +112,19 @@ pub fn write(editor: &Editor) -> Result<Vec<u8>, Error> {
         for (col, width) in &sheet.widths {
             out.set_column_width_pixels(*col as u16, *width)?;
         }
+        for (row, height) in &sheet.heights {
+            out.set_row_height_pixels(*row, *height)?;
+        }
+        if sheet.frozen != (0, 0) {
+            out.set_freeze_panes(sheet.frozen.0, sheet.frozen.1 as u16)?;
+        }
+        for m in &sheet.merges {
+            out.merge_range(m.top, m.left as u16, m.bottom, m.right as u16, "", &xlsx::Format::new())?;
+        }
+        if let Some(filter) = sheet.filter.as_ref().filter(|f| f.columns.is_empty()) {
+            let r = filter.range;
+            out.autofilter(r.top, r.left as u16, r.bottom, r.right as u16)?;
+        }
         let (rows, cols) = editor.used(index);
         let all = nexus_core::Range { top: 0, left: 0, bottom: rows, right: cols };
         for cell in editor.view(index, all) {
@@ -190,7 +203,11 @@ fn excel_format(format: &Format) -> xlsx::Format {
         NumberFormat::General => format.decimals.map(|_| format!("0{}", decimals(0))),
         NumberFormat::Number => Some(format!("#,##0{}", decimals(2))),
         NumberFormat::Percent => Some(format!("0{}%", decimals(0))),
-        NumberFormat::Currency => Some(format!("#,##0{} €", decimals(2))),
+        NumberFormat::Currency => Some(match format.currency.as_deref() {
+            None | Some("EUR") => format!("#,##0{} €", decimals(2)),
+            // Excel reads the code in brackets as the currency.
+            Some(code) => format!("[${code}] #,##0{}", decimals(2)),
+        }),
         NumberFormat::Date => Some("dd/mm/yyyy".to_owned()),
     };
     if let Some(number) = number {
@@ -201,6 +218,31 @@ fn excel_format(format: &Format) -> xlsx::Format {
     }
     if format.italic {
         out = out.set_italic();
+    }
+    if format.underline {
+        out = out.set_underline(xlsx::FormatUnderline::Single);
+    }
+    if format.strike {
+        out = out.set_font_strikethrough();
+    }
+    if format.wrap {
+        out = out.set_text_wrap();
+    }
+    if let Some(size) = format.size {
+        out = out.set_font_size(f64::from(size) * 0.75);
+    }
+    let thin = xlsx::FormatBorder::Thin;
+    if format.borders & 1 != 0 {
+        out = out.set_border_top(thin);
+    }
+    if format.borders & 2 != 0 {
+        out = out.set_border_right(thin);
+    }
+    if format.borders & 4 != 0 {
+        out = out.set_border_bottom(thin);
+    }
+    if format.borders & 8 != 0 {
+        out = out.set_border_left(thin);
     }
     if let Some(color) = &format.color {
         out = out.set_font_color(color.as_str());

@@ -1,3 +1,4 @@
+mod ai;
 mod calendar;
 mod db;
 mod error;
@@ -70,6 +71,7 @@ pub fn run() {
             let db = Db::open(&app.path().app_data_dir()?.join("nexus.db"))?;
             let theme = Theme::load(&db)?;
             app.manage(db);
+            app.manage(ai::Pending::default());
             app.manage(sheets::OpenSheet::default());
             app.manage(files::FolderWatcher::default());
             // Created here instead of by Tauri, so the page knows the theme before it paints.
@@ -105,6 +107,16 @@ pub fn run() {
             files::export_file,
             files::backup_database,
             files::restore_database,
+            ai::ai_connection,
+            ai::ai_connect,
+            ai::ai_disconnect,
+            ai::ai_models,
+            ai::ai_set_model,
+            ai::ai_propose,
+            ai::ai_cancel,
+            ai::ai_learn,
+            ai::ai_learned,
+            ai::ai_forget,
             calendar::list_events,
             calendar::save_event,
             calendar::delete_event,
@@ -120,6 +132,7 @@ pub fn run() {
             sheets::sheet_view,
             sheets::sheet_table,
             sheets::sheet_filter_options,
+            sheets::sheet_edge,
             sheets::sheet_edit,
             sheets::sheet_import,
             sheets::sheet_to_excel,

@@ -1,5 +1,5 @@
 use nexus_core::{
-    CellInput, Chart, ChartKind, Editor, ErrorKind, Filter, FormatPatch, Range, Value, Workbook,
+    CellInput, Chart, ChartKind, Editor, ErrorKind, Filter, Format, FormatPatch, Range, Value, Workbook,
 };
 
 const NOW: f64 = 46_377.75; // 2026-12-21 18:00
@@ -247,7 +247,7 @@ fn formats_and_files_round_trip() {
     e.format(0, range("A1", "B1"), &patch);
     let patch: FormatPatch = serde_json::from_str(r#"{"color":null}"#).unwrap();
     e.format(0, range("A1", "A1"), &patch);
-    e.set_width(0, 1, 200);
+    e.set_widths(0, &[(1, Some(200))]);
 
     let json = serde_json::to_string(e.book()).unwrap();
     assert!(
@@ -270,4 +270,59 @@ fn huge_requests_stay_bounded() {
     assert!(!e.copy(0, range("A1", "A1"), 0, all));
     assert_eq!(e.table(0, all).len(), 1);
     assert_eq!(e.view(9, all).len(), 0);
+}
+
+#[test]
+fn table_style_borders_and_batches() {
+    let mut e = editor();
+    set(&mut e, 0, &[("A1", "Mes"), ("A2", "Enero"), ("A3", "Febrero")]);
+    let range = Range { top: 0, left: 0, bottom: 2, right: 1 };
+    assert!(e.style_table(0, range, "#1f8a54", "#ffffff", "#e4f1ea"));
+    let format = |e: &Editor, r, c| e.book().sheets[0].cells.get(&(r, c)).map(|c| c.format.clone()).unwrap_or_default();
+    assert!(format(&e, 0, 1).bold);
+    assert_eq!(format(&e, 2, 0).fill.as_deref(), Some("#e4f1ea"));
+    assert_eq!(format(&e, 2, 1).borders, 4);
+
+    let patch = |json: &str| serde_json::from_str::<FormatPatch>(json).unwrap();
+    e.format(0, range, &patch(r#"{"bordersOn": 1, "bordersOff": 4, "underline": true, "size": 20}"#));
+    let f = format(&e, 2, 0);
+    assert_eq!((f.borders, f.underline, f.size, f.fill.is_some()), (1, true, Some(20), true));
+    assert!(e.clear_format(0, range));
+    assert_eq!(format(&e, 0, 0), Format::default());
+    assert_eq!(e.book().sheets[0].cells.len(), 3);
+
+    let before = e.book().clone();
+    assert!(e.as_one(|e| {
+        e.freeze(0, 1, 0);
+        e.set_heights(0, &[(0, Some(60)), (1, Some(5))]);
+    }));
+    assert_eq!(e.book().sheets[0].heights.values().copied().collect::<Vec<_>>(), [60, 16]);
+    assert!(e.undo());
+    assert_eq!(*e.book(), before);
+}
+
+#[test]
+fn merged_cells_keep_one_text_and_move() {
+    let mut e = editor();
+    set(&mut e, 0, &[("B2", "Título"), ("C2", "otro"), ("A9", "x")]);
+    let range = Range { top: 1, left: 0, bottom: 1, right: 2 };
+    assert!(e.merge(0, range, true));
+    let raws: Vec<_> = e.view(0, range).into_iter().filter(|c| !c.raw.is_empty()).map(|c| (c.col, c.raw)).collect();
+    assert_eq!(raws, [(0, "Título".to_owned())]);
+    e.shift_rows(0, 0, 2);
+    assert_eq!(e.book().sheets[0].merges, [Range { top: 3, bottom: 3, ..range }]);
+    e.shift_cols(0, 1, -2);
+    assert!(e.book().sheets[0].merges.is_empty());
+}
+
+#[test]
+fn control_arrow_jumps_between_blocks() {
+    let mut e = editor();
+    set(&mut e, 0, &[("A1", "1"), ("A2", "2"), ("A3", "3"), ("A6", "6"), ("A7", "7"), ("D1", "x")]);
+    assert_eq!(e.edge(0, 0, 0, 1, 0), (2, 0));
+    assert_eq!(e.edge(0, 2, 0, 1, 0), (5, 0));
+    assert_eq!(e.edge(0, 6, 0, 1, 0), (6, 0));
+    assert_eq!(e.edge(0, 6, 0, -1, 0), (5, 0));
+    assert_eq!(e.edge(0, 0, 0, 0, 1), (0, 3));
+    assert_eq!(e.edge(0, 0, 3, 0, -1), (0, 0));
 }

@@ -58,7 +58,7 @@ export function display(value: Value, format: Format = {}): string {
     case "percent":
       return formatNumber(value, { style: "percent", ...fixed(format.decimals ?? 0) });
     case "currency":
-      return formatNumber(value, { style: "currency", currency: "EUR", ...fixed(format.decimals ?? 2) });
+      return formatNumber(value, { style: "currency", currency: format.currency ?? "EUR", ...fixed(format.decimals ?? 2) });
     case "date":
       return value >= 0 && value < 2_958_466 ? dateFormat.format((Math.floor(value) - EPOCH) * DAY_MS) : "########";
   }

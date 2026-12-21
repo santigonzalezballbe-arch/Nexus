@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const binary = new URL("../src-tauri/target/debug/nexus-office", import.meta.url).pathname;
-const keys = { Enter: "\uE007", Escape: "\uE00C", Control: "\uE009", Shift: "\uE008", Tab: "\uE004", Backspace: "\uE003", Delete: "\uE017", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015", F2: "\uE032", F5: "\uE035", End: "\uE010", Home: "\uE011" };
+const keys = { Enter: "\uE007", Escape: "\uE00C", Control: "\uE009", Shift: "\uE008", Alt: "\uE00A", Tab: "\uE004", Backspace: "\uE003", Delete: "\uE017", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015", F2: "\uE032", F5: "\uE035", End: "\uE010", Home: "\uE011" };
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 
 async function freePort() {
@@ -125,6 +125,14 @@ export async function launch({ env = {} } = {}) {
       ),
     async click(css, text) {
       await call("POST", `/element/${await app.see(css, text)}/click`, {});
+    },
+    /** Opens a context menu. After a real right click, the driver keeps the button as held. */
+    async rightClick(css, text) {
+      const [clientX, clientY] = await app.center(css, text);
+      await app.run(
+        (init) => document.elementFromPoint(init.clientX, init.clientY).dispatchEvent(new MouseEvent("contextmenu", init)),
+        { clientX, clientY, button: 2, bubbles: true, cancelable: true },
+      );
     },
     async doubleClick(css, text) {
       const origin = { [ELEMENT]: await app.see(css, text) };
