@@ -12,6 +12,7 @@
 
   const views = [
     { href: "/", label: "Inicio", icon: House },
+    { href: "/files", label: "Files", icon: Folder, color: "var(--app-files)" },
     { href: "/settings", label: "Ajustes", icon: Settings },
   ];
 
@@ -20,7 +21,6 @@
     { label: "Writer", icon: FileText, color: "var(--app-writer)" },
     { label: "Sheets", icon: Sheet, color: "var(--app-sheets)" },
     { label: "Slides", icon: Presentation, color: "var(--app-slides)" },
-    { label: "Files", icon: Folder, color: "var(--app-files)" },
     { label: "Calendar", icon: CalendarDays, color: "var(--app-calendar)" },
     { label: "Sites", icon: Globe, color: "var(--app-sites)" },
   ];
@@ -30,14 +30,14 @@
   <div class="brand"><Logo /><span class="text">Nexus Office</span></div>
 
   <nav aria-label="Principal">
-    {#each views as { href, label, icon: Icon } (href)}
+    {#each views as { href, label, icon: Icon, color } (href)}
       <a
         {href}
         title={label}
         draggable="false"
         aria-current={page.url.pathname === href ? "page" : undefined}
       >
-        <Icon size={17} /><span class="text">{label}</span>
+        <span class="icon" style:color><Icon size={17} /></span><span class="text">{label}</span>
       </a>
     {/each}
   </nav>

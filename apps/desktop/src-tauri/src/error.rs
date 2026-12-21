@@ -15,6 +15,14 @@ pub enum Error {
     InvalidName(&'static str),
     #[error("Este elemento ya no está en su carpeta.")]
     Missing,
+    #[error("No se pudo mover a la papelera: {0}")]
+    Trash(#[from] trash::Error),
+    #[error("Esa ubicación está fuera de tus carpetas.")]
+    OutsideWorkspace,
+    #[error("El archivo cambió en el disco desde que lo abriste.")]
+    Conflict,
+    #[error("Este archivo no es una copia de seguridad válida de Nexus Office.")]
+    InvalidBackup,
     #[error("La ruta de este archivo contiene caracteres no compatibles.")]
     UnsupportedPath,
 }

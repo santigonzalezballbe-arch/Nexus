@@ -8,16 +8,16 @@ An offline-first desktop office suite: Writer, Sheets, Slides, Files, Calendar a
 
 ## Status
 
-Milestones 1 and 2 are done. The app opens on a dashboard where you create text files, CSV sheets and folders in `Documents/Nexus Office`, open any file with the system's default app, and return to recent items. Theme (system, light or dark) and recents persist in `nexus.db`.
+Milestones 1 to 4 are done. The app opens on a dashboard with quick create and recent items. Files manages `Documents/Nexus Office` and any folder you add. Settings has the theme and backup and restore of `nexus.db`.
 
 | Milestone | Scope | Status |
 |---|---|---|
 | 0 | Rattle spike (verified engine, Linux x86-64 only) | Not started; needs a 32 GiB Linux machine |
 | 1 | Desktop shell + SQLite persistence | Done |
 | 2 | Design system: tokens, themes, components, dashboard | Done |
-| 3 | Local database (workspaces, recents, metadata) | Next |
-| 4 | Nexus Files | |
-| 5 | Nexus Writer | |
+| 3 | Local database (workspaces, recents, metadata) | Done |
+| 4 | Nexus Files | Done |
+| 5 | Nexus Writer | Next |
 | 6 | Nexus Sheets (formula engine in Rust, Rattle twin on Linux) | |
 | 7 | Nexus Slides | |
 | 8 | Nexus Calendar | |
@@ -32,7 +32,9 @@ apps/desktop/          Tauri app
     lib/design-system/ tokens.css (colors, type, spacing) and base components
     lib/shell/         sidebar and dashboard parts
     lib/ipc.ts         typed wrappers around the Tauri commands
-  src-tauri/src/       Rust backend: lib.rs (commands), db.rs (SQLite + migrations), library.rs (files)
+  src-tauri/src/       Rust backend: lib.rs (commands), db.rs (SQLite + migrations),
+                       library.rs (file operations), files.rs (their commands)
+  e2e/                 tests that drive the real app window (Linux)
 docs/adr/              Architecture decision records
 ```
 
@@ -55,7 +57,8 @@ Then:
 cd apps/desktop
 npm ci
 npm run check                     # Svelte + TypeScript type check
-(cd src-tauri && cargo test)      # Rust tests (database)
+(cd src-tauri && cargo test)      # Rust tests
+xvfb-run npm run e2e              # end-to-end tests (Linux; needs webkit2gtk-driver and xvfb)
 npm run tauri dev                 # run the app with hot reload
 npm run tauri build               # release build + installers
 ```

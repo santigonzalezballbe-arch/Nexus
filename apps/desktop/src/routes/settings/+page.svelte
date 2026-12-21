@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import Monitor from "@lucide/svelte/icons/monitor";
   import Moon from "@lucide/svelte/icons/moon";
   import Sun from "@lucide/svelte/icons/sun";
   import Button from "$lib/design-system/Button.svelte";
-  import { toastError } from "$lib/design-system/toast.svelte";
+  import Dialog from "$lib/design-system/Dialog.svelte";
+  import { toast, toastError } from "$lib/design-system/toast.svelte";
   import * as ipc from "$lib/ipc";
-  import { changeTheme, theme } from "$lib/theme.svelte";
+  import { changeTheme, syncTheme, theme } from "$lib/theme.svelte";
 
   const themes = [
     { value: "system", label: "Sistema", icon: Monitor },
@@ -14,10 +14,26 @@
     { value: "dark", label: "Oscuro", icon: Moon },
   ] as const;
 
-  let libraryDir = $state("");
-  onMount(() => {
-    ipc.getLibraryDir().then((dir) => (libraryDir = dir), toastError);
-  });
+  let restoring = $state(false);
+
+  async function backup() {
+    try {
+      if (await ipc.backupDatabase()) toast("Copia guardada");
+    } catch (e) {
+      toastError(e);
+    }
+  }
+
+  async function restore() {
+    restoring = false;
+    try {
+      if (!(await ipc.restoreDatabase())) return;
+      await syncTheme();
+      toast("Datos restaurados");
+    } catch (e) {
+      toastError(e);
+    }
+  }
 </script>
 
 <div>
@@ -46,12 +62,25 @@
 
   <div class="row">
     <div>
-      <h2>Carpeta de trabajo</h2>
-      <p class="path">{libraryDir}</p>
+      <h2>Copia de seguridad</h2>
+      <p>Incluye los datos de la app: calendario, recientes y ajustes. Tus documentos son archivos aparte.</p>
     </div>
-    <Button onclick={() => ipc.openLibraryDir().catch(toastError)}>Abrir carpeta</Button>
+    <div class="buttons">
+      <Button onclick={() => (restoring = true)}>Restaurar</Button>
+      <Button onclick={backup}>Guardar copia</Button>
+    </div>
   </div>
 </div>
+
+{#if restoring}
+  <Dialog title="Restaurar una copia" onclose={() => (restoring = false)}>
+    <p>Los datos actuales de la app se sustituyen por los de la copia que elijas. Tus documentos no cambian.</p>
+    <div class="buttons end">
+      <Button onclick={() => (restoring = false)}>Cancelar</Button>
+      <Button variant="primary" onclick={restore}>Elegir copia</Button>
+    </div>
+  </Dialog>
+{/if}
 
 <style>
   h1 {
@@ -70,10 +99,13 @@
     font-size: var(--text-sm);
     color: var(--text-muted);
   }
-  .path {
-    overflow-wrap: anywhere;
-    user-select: text;
-    -webkit-user-select: text;
+  .buttons {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .end {
+    justify-content: flex-end;
+    margin-top: var(--space-6);
   }
   .themes {
     display: flex;

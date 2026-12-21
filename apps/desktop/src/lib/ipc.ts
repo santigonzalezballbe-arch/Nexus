@@ -2,32 +2,81 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type Theme = "system" | "light" | "dark";
 export type ItemKind = "document" | "sheet" | "slides" | "site" | "folder" | "other";
-export type NewItemKind = "document" | "sheet" | "folder";
+export type NewItemKind = "document" | "sheet" | "slides" | "folder";
 
-export interface RecentItem {
-  id: number;
+interface Item {
   name: string;
+  kind: ItemKind;
+  /** The app edits this file itself. Other files open in the system's default app. */
+  native: boolean;
+}
+
+export interface RecentItem extends Item {
+  id: number;
   /** Folder that contains the item. */
   location: string;
-  kind: ItemKind;
   /** Milliseconds since the Unix epoch. */
   usedAt: number;
   /** False when the item was moved or deleted outside the app. */
   exists: boolean;
 }
 
+export interface Entry extends Item {
+  size: number;
+  modifiedAt: number;
+}
+
+export interface Workspace {
+  id: number;
+  name: string;
+  path: string;
+  exists: boolean;
+}
+
+/** A place inside a workspace. `path` is relative, with "/" separators, and empty for the root. */
+export interface Location {
+  workspace: number;
+  path: string;
+}
+
+/** Documents/Nexus Office, where new documents go by default. */
+export const LIBRARY: Location = { workspace: 0, path: "" };
+
 export const getTheme = () => invoke<Theme>("get_theme");
 export const setTheme = (theme: Theme) => invoke<void>("set_theme", { theme });
 
-export const createItem = (kind: NewItemKind, name: string) =>
-  invoke<RecentItem>("create_item", { kind, name });
-/** Shows the system file picker. Resolves to false if the user cancels. */
-export const pickAndOpenFile = () => invoke<boolean>("pick_and_open_file");
+export const createItem = (at: Location, kind: NewItemKind, name: string) =>
+  invoke<RecentItem>("create_item", { at, kind, name });
+/** Shows the system file picker. Resolves to null if the user cancels. */
+export const pickFile = () => invoke<RecentItem | null>("pick_file");
 
 export const listRecents = () => invoke<RecentItem[]>("list_recents");
 export const openRecent = (id: number) => invoke<void>("open_recent", { id });
 export const revealRecent = (id: number) => invoke<void>("reveal_recent", { id });
 export const removeRecent = (id: number) => invoke<void>("remove_recent", { id });
 
-export const getLibraryDir = () => invoke<string>("get_library_dir");
-export const openLibraryDir = () => invoke<void>("open_library_dir");
+export const listWorkspaces = () => invoke<Workspace[]>("list_workspaces");
+export const pickWorkspace = () => invoke<number | null>("pick_workspace");
+export const removeWorkspace = (id: number) => invoke<void>("remove_workspace", { id });
+
+/** With `watch`, "folder-changed" events follow until the next watched call. */
+export const listFolder = (at: Location, watch: boolean) => invoke<Entry[]>("list_folder", { at, watch });
+export const rememberItem = (at: Location) => invoke<RecentItem>("remember_item", { at });
+export const renameItem = (at: Location, name: string) => invoke<void>("rename_item", { at, name });
+export const moveItem = (at: Location, to: Location) => invoke<void>("move_item", { at, to });
+export const trashItem = (at: Location) => invoke<void>("trash_item", { at });
+
+export interface Document {
+  item: RecentItem;
+  content: string;
+  version: string;
+}
+export const readDocument = (id: number) => invoke<Document>("read_document", { id });
+/** Fails if the file no longer has `version` on disk. Pass null to overwrite it anyway. */
+export const writeDocument = (id: number, content: string, version: string | null) =>
+  invoke<string>("write_document", { id, content, version });
+export const exportFile = (name: string, content: Uint8Array) =>
+  invoke<RecentItem | null>("export_file", { name, content: Array.from(content) });
+
+export const backupDatabase = () => invoke<boolean>("backup_database");
+export const restoreDatabase = () => invoke<boolean>("restore_database");

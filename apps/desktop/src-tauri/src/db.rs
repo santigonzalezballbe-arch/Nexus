@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::backup::Backup;
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 
 use crate::error::Error;
 
@@ -20,6 +22,11 @@ const MIGRATIONS: &[&str] = &[
         used_at INTEGER NOT NULL -- milliseconds since the Unix epoch
      ) STRICT;
      CREATE INDEX recent_items_used_at ON recent_items (used_at DESC);",
+    // v3: folders the user added to Files, besides the library folder
+    "CREATE TABLE workspaces (
+        id   INTEGER PRIMARY KEY,
+        path TEXT NOT NULL UNIQUE
+     ) STRICT;",
 ];
 
 /// Older entries are dropped, so the list and its table stay small.
@@ -47,9 +54,7 @@ impl Db {
 
     pub fn get_setting(&self, key: &str) -> Result<Option<String>, Error> {
         let conn = self.0.lock().unwrap();
-        Ok(conn
-            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0))
-            .optional()?)
+        Ok(conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0)).optional()?)
     }
 
     pub fn set_setting(&self, key: &str, value: &str) -> Result<(), Error> {
@@ -61,6 +66,76 @@ impl Db {
             params![key, value],
         )?;
         Ok(())
+    }
+
+    /// Writes a consistent copy of the whole database to `path`, replacing it.
+    pub fn backup_to(&self, path: &Path) -> Result<(), Error> {
+        let tmp = path.with_extension("tmp");
+        let _ = std::fs::remove_file(&tmp);
+        let target = tmp.to_str().ok_or(Error::UnsupportedPath)?;
+        self.0.lock().unwrap().execute("VACUUM INTO ?1", [target])?;
+        Ok(std::fs::rename(&tmp, path)?)
+    }
+
+    /// Replaces all data with the backup at `path`, after checking that it is a Nexus database.
+    pub fn restore_from(&self, path: &Path) -> Result<(), Error> {
+        let source = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let valid = || -> rusqlite::Result<bool> {
+            let version: u32 = source.pragma_query_value(None, "user_version", |r| r.get(0))?;
+            let check: String = source.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
+            Ok((1..=MIGRATIONS.len() as u32).contains(&version)
+                && check == "ok"
+                && source.table_exists(None, "settings")?)
+        };
+        if !valid().unwrap_or(false) {
+            return Err(Error::InvalidBackup);
+        }
+        let mut conn = self.0.lock().unwrap();
+        Backup::new(&source, &mut conn)?.run_to_completion(100, Duration::ZERO, None)?;
+        migrate(&mut conn)?;
+        Ok(())
+    }
+
+    /// Adds a folder and returns its id. Adding it twice returns the same id.
+    pub fn add_workspace(&self, path: &Path) -> Result<i64, Error> {
+        let text = path.to_str().ok_or(Error::UnsupportedPath)?;
+        Ok(self.0.lock().unwrap().query_row(
+            "INSERT INTO workspaces (path) VALUES (?1)
+             ON CONFLICT(path) DO UPDATE SET path = excluded.path RETURNING id",
+            [text],
+            |r| r.get(0),
+        )?)
+    }
+
+    pub fn workspaces(&self) -> Result<Vec<(i64, PathBuf)>, Error> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT id, path FROM workspaces ORDER BY id")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get::<_, String>(1)?.into())))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Forgets the folder. Its files are not touched.
+    pub fn remove_workspace(&self, id: i64) -> Result<(), Error> {
+        self.0.lock().unwrap().execute("DELETE FROM workspaces WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Points recents at the new place after an item, or a folder that contains it, moved.
+    pub fn move_recents(&self, from: &Path, to: &Path) -> Result<(), Error> {
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        let rows: Vec<(i64, String)> = tx
+            .prepare("SELECT id, path FROM recent_items")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        for (id, path) in rows {
+            let Ok(rest) = Path::new(&path).strip_prefix(from) else { continue };
+            let new = if rest.as_os_str().is_empty() { to.to_owned() } else { to.join(rest) };
+            let new = new.to_str().ok_or(Error::UnsupportedPath)?;
+            tx.execute("DELETE FROM recent_items WHERE path = ?1 AND id <> ?2", params![new, id])?;
+            tx.execute("UPDATE recent_items SET path = ?1 WHERE id = ?2", params![new, id])?;
+        }
+        Ok(tx.commit()?)
     }
 
     /// Puts `path` at the top of the recents.
@@ -86,8 +161,8 @@ impl Db {
 
     pub fn recents(&self) -> Result<Vec<RecentRow>, Error> {
         let conn = self.0.lock().unwrap();
-        let mut stmt = conn
-            .prepare("SELECT id, path, used_at FROM recent_items ORDER BY used_at DESC, id DESC")?;
+        let mut stmt =
+            conn.prepare("SELECT id, path, used_at FROM recent_items ORDER BY used_at DESC, id DESC")?;
         let rows = stmt.query_map([], |r| {
             let path: String = r.get(1)?;
             Ok(RecentRow { id: r.get(0)?, path: path.into(), used_at: r.get(2)? })
@@ -97,9 +172,8 @@ impl Db {
 
     pub fn recent_path(&self, id: i64) -> Result<Option<PathBuf>, Error> {
         let conn = self.0.lock().unwrap();
-        let path: Option<String> = conn
-            .query_row("SELECT path FROM recent_items WHERE id = ?1", [id], |r| r.get(0))
-            .optional()?;
+        let path: Option<String> =
+            conn.query_row("SELECT path FROM recent_items WHERE id = ?1", [id], |r| r.get(0)).optional()?;
         Ok(path.map(PathBuf::from))
     }
 
@@ -142,8 +216,8 @@ mod tests {
     #[test]
     fn migrations_are_idempotent() {
         let mut conn = Connection::open_in_memory().unwrap();
-        assert_eq!(migrate(&mut conn).unwrap(), 2);
-        assert_eq!(migrate(&mut conn).unwrap(), 2);
+        assert_eq!(migrate(&mut conn).unwrap(), MIGRATIONS.len() as u32);
+        assert_eq!(migrate(&mut conn).unwrap(), MIGRATIONS.len() as u32);
         let v: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
         assert_eq!(v, MIGRATIONS.len() as u32);
     }
@@ -154,8 +228,10 @@ mod tests {
         let path = dir.path().join("nexus.db");
         let v1 = Connection::open(&path).unwrap();
         v1.execute_batch(MIGRATIONS[0]).unwrap();
-        v1.execute_batch("INSERT INTO settings (key, value) VALUES ('theme', 'dark'); PRAGMA user_version = 1;")
-            .unwrap();
+        v1.execute_batch(
+            "INSERT INTO settings (key, value) VALUES ('theme', 'dark'); PRAGMA user_version = 1;",
+        )
+        .unwrap();
         drop(v1);
         let db = Db::open(&path).unwrap();
         assert_eq!(db.get_setting("theme").unwrap().as_deref(), Some("dark"));
@@ -182,5 +258,46 @@ mod tests {
         let all = paths(&db);
         assert_eq!(all.len(), MAX_RECENTS as usize);
         assert_eq!(all[0], PathBuf::from("/59"));
+    }
+
+    #[test]
+    fn backup_and_restore() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(&dir.path().join("nexus.db")).unwrap();
+        let copy = dir.path().join("copia.db");
+        db.set_setting("theme", "dark").unwrap();
+        db.backup_to(&copy).unwrap();
+        db.backup_to(&copy).unwrap();
+        db.set_setting("theme", "light").unwrap();
+        db.restore_from(&copy).unwrap();
+        assert_eq!(db.get_setting("theme").unwrap().as_deref(), Some("dark"));
+
+        let junk = dir.path().join("junk.db");
+        std::fs::write(&junk, "no es una base de datos").unwrap();
+        assert!(matches!(db.restore_from(&junk), Err(Error::InvalidBackup)));
+        assert_eq!(db.get_setting("theme").unwrap().as_deref(), Some("dark"));
+    }
+
+    #[test]
+    fn recents_follow_moves() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(&dir.path().join("nexus.db")).unwrap();
+        for (i, p) in ["/a/x.txt", "/a", "/ab/y.txt", "/b/x.txt"].iter().enumerate() {
+            db.touch_recent(Path::new(p), i as i64).unwrap();
+        }
+        db.move_recents(Path::new("/a"), Path::new("/b")).unwrap();
+        let mut paths: Vec<_> = db.recents().unwrap().into_iter().map(|r| r.path).collect();
+        paths.sort();
+        assert_eq!(paths, ["/ab/y.txt", "/b", "/b/x.txt"].map(PathBuf::from));
+    }
+
+    #[test]
+    fn workspaces_are_unique() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(&dir.path().join("nexus.db")).unwrap();
+        let id = db.add_workspace(Path::new("/w")).unwrap();
+        assert_eq!(db.add_workspace(Path::new("/w")).unwrap(), id);
+        db.remove_workspace(id).unwrap();
+        assert!(db.workspaces().unwrap().is_empty());
     }
 }

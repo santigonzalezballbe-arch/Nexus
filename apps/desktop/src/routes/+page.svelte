@@ -5,14 +5,13 @@
   import { toast, toastError } from "$lib/design-system/toast.svelte";
   import * as ipc from "$lib/ipc";
   import { kinds } from "$lib/kinds";
-  import CreateDialog from "$lib/shell/CreateDialog.svelte";
+  import { openItem } from "$lib/open";
+  import NameDialog from "$lib/shell/NameDialog.svelte";
   import Recents from "$lib/shell/Recents.svelte";
   import { greeting } from "$lib/time";
 
-  const tiles: { kind: ipc.NewItemKind; label: string; format: string; title: string }[] = [
-    { kind: "document", label: "Documento", format: "Texto .txt", title: "Nuevo documento" },
-    { kind: "sheet", label: "Hoja de cálculo", format: "Tabla .csv", title: "Nueva hoja de cálculo" },
-    { kind: "folder", label: "Carpeta", format: "En tus documentos", title: "Nueva carpeta" },
+  const tiles: { kind: ipc.NewItemKind; label: string; detail: string; title: string }[] = [
+    { kind: "folder", label: "Carpeta", detail: "En tus documentos", title: "Nueva carpeta" },
   ];
 
   let recents = $state<ipc.RecentItem[] | null>(null);
@@ -33,17 +32,20 @@
     await load().catch(toastError);
   }
 
-  const open = (item: ipc.RecentItem) => run(ipc.openRecent(item.id));
+  const open = (item: ipc.RecentItem) => run(openItem(item));
+  const pick = () => run(ipc.pickFile().then((item) => item && openItem(item)));
 
-  function created(item: ipc.RecentItem) {
+  async function create(kind: ipc.NewItemKind, name: string) {
+    const item = await ipc.createItem(ipc.LIBRARY, kind, name);
     creating = null;
+    if (item.native) return openItem(item);
     toast(`«${item.name}» creado`, { label: "Abrir", run: () => open(item) });
-    load().catch(toastError);
+    await load();
   }
 
   onMount(() => {
     load().catch(toastError);
-    ipc.getLibraryDir().then((dir) => (libraryDir = dir), toastError);
+    ipc.listWorkspaces().then(([library]) => (libraryDir = library.path), toastError);
   });
 </script>
 
@@ -56,7 +58,7 @@
       <h1>{greeting()}</h1>
       <p>Crea algo nuevo o sigue donde lo dejaste.</p>
     </div>
-    <Button onclick={() => run(ipc.pickAndOpenFile())}><FolderOpen size={15} />Abrir archivo</Button>
+    <Button onclick={pick}><FolderOpen size={15} />Abrir archivo</Button>
   </header>
 
   <section class="tiles" aria-label="Crear">
@@ -64,7 +66,7 @@
       {const { icon: Icon, color } = $derived(kinds[tile.kind])}
       <button style:--tile={color} onclick={() => (creating = tile)}>
         <span class="icon"><Icon size={22} strokeWidth={1.75} /></span>
-        <span><strong>{tile.label}</strong><small>{tile.format}</small></span>
+        <span><strong>{tile.label}</strong><small>{tile.detail}</small></span>
       </button>
     {/each}
   </section>
@@ -80,11 +82,11 @@
 </div>
 
 {#if creating}
-  <CreateDialog
-    kind={creating.kind}
-    title={creating.title}
+  {const { kind, title } = $derived(creating)}
+  <NameDialog
+    {title}
     hint="Se guarda en {libraryDir}"
-    oncreated={created}
+    onsubmit={(name) => create(kind, name)}
     onclose={() => (creating = null)}
   />
 {/if}

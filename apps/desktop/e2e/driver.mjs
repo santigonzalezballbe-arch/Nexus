@@ -1,0 +1,183 @@
+// Drives the real app window through WebKitWebDriver (Linux only), with its own empty home folder.
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const binary = new URL("../src-tauri/target/debug/nexus-office", import.meta.url).pathname;
+const keys = { Enter: "\uE007", Escape: "\uE00C", Control: "\uE009", Shift: "\uE008", Tab: "\uE004", Backspace: "\uE003", Delete: "\uE017", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015", F2: "\uE032", F5: "\uE035", End: "\uE010", Home: "\uE011" };
+const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
+
+export async function launch({ port = 4500, env = {} } = {}) {
+  const home = mkdtempSync(join(tmpdir(), "nexus-e2e-"));
+  const documents = join(home, "Documentos");
+  for (const dir of ["bin", ".config", "Documentos/Nexus Office"]) mkdirSync(join(home, dir), { recursive: true });
+  writeFileSync(join(home, ".config/user-dirs.dirs"), 'XDG_DOCUMENTS_DIR="$HOME/Documentos"\n');
+  // Records what the app opens in other programs instead of opening it.
+  const opened = join(home, "opened.log");
+  writeFileSync(join(home, "bin/xdg-open"), `#!/bin/sh\necho "$@" >> "${opened}"\n`, { mode: 0o755 });
+
+  const driver = spawn("WebKitWebDriver", [`--port=${port}`], {
+    stdio: "ignore",
+    env: {
+      ...process.env,
+      HOME: home,
+      XDG_DATA_HOME: join(home, ".local/share"),
+      XDG_CONFIG_HOME: join(home, ".config"),
+      PATH: `${join(home, "bin")}:${process.env.PATH}`,
+      TAURI_AUTOMATION: "true",
+      TAURI_WEBVIEW_AUTOMATION: "true",
+      ...env,
+    },
+  });
+
+  let session = "";
+  async function call(method, path, body) {
+    const res = await fetch(`http://127.0.0.1:${port}${session}${path}`, {
+      method,
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const { value } = await res.json();
+    if (!res.ok) throw new Error(`${path}: ${value.error}: ${value.message}`);
+    return value;
+  }
+
+  const app = {
+    home,
+    library: join(documents, "Nexus Office"),
+    opened: () => (existsSync(opened) ? readFileSync(opened, "utf8").trim().split("\n") : []),
+
+    async start() {
+      session = "";
+      for (let i = 0; ; i++) {
+        try {
+          const { sessionId } = await call("POST", "/session", {
+            capabilities: { alwaysMatch: { "webkitgtk:browserOptions": { binary } } },
+          });
+          session = `/session/${sessionId}`;
+          break;
+        } catch (e) {
+          if (i > 20) throw e;
+          await sleep(250);
+        }
+      }
+      await app.see("h1");
+    },
+    async stop() {
+      await call("DELETE", "");
+      await sleep(300);
+    },
+    async quit() {
+      await app.stop().catch(() => {});
+      driver.kill();
+      rmSync(home, { recursive: true, force: true });
+    },
+
+    /** Runs a function in the page and returns its result. */
+    run: (fn, ...args) =>
+      call("POST", "/execute/sync", { script: `return (${fn}).apply(null, arguments)`, args }),
+    /** Waits until a function returns something truthy in the page. */
+    async until(fn, ...args) {
+      const end = Date.now() + 6000;
+      for (;;) {
+        const value = await app.run(fn, ...args);
+        if (value) return value;
+        if (Date.now() > end) throw new Error(`Timed out waiting for ${fn} ${JSON.stringify(args)}`);
+        await sleep(50);
+      }
+    },
+    /** Finds a visible element by CSS and, optionally, by text or label it contains. */
+    async see(css, text = "") {
+      const element = await app.until(
+        (css, text) =>
+          [...document.querySelectorAll(css)].find(
+            (e) =>
+              e.getClientRects().length &&
+              [e.innerText, e.ariaLabel, e.title, e.value].some((t) => String(t ?? "").includes(text)),
+          ),
+        css,
+        text,
+      );
+      return element[ELEMENT];
+    },
+    gone: (css, text = "") =>
+      app.until(
+        (css, text) => ![...document.querySelectorAll(css)].some((e) => e.innerText.includes(text)),
+        css,
+        text,
+      ),
+    async click(css, text) {
+      await call("POST", `/element/${await app.see(css, text)}/click`, {});
+    },
+    async doubleClick(css, text) {
+      const origin = { [ELEMENT]: await app.see(css, text) };
+      const tap = [{ type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }];
+      await app.pointer([{ type: "pointerMove", origin, x: 0, y: 0 }, ...tap, ...tap]);
+    },
+    /** Mouse drag between viewport points. */
+    drag: ([x, y], ...points) =>
+      app.pointer([
+        { type: "pointerMove", x, y },
+        { type: "pointerDown", button: 0 },
+        ...points.map(([x, y]) => ({ type: "pointerMove", x, y, duration: 60 })),
+        { type: "pointerUp", button: 0 },
+      ]),
+    pointer: (actions) =>
+      call("POST", "/actions", {
+        actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }],
+      }),
+    /** Center of an element, for `drag`. */
+    async center(css, text) {
+      const id = await app.see(css, text);
+      return app.run((e) => {
+        const r = e.getBoundingClientRect();
+        return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)];
+      }, { [ELEMENT]: id });
+    },
+    async fill(css, text) {
+      const id = await app.see(css);
+      await call("POST", `/element/${id}/clear`, {});
+      await call("POST", `/element/${id}/value`, { text });
+    },
+    /** Types into whatever has the focus. */
+    type: (text) =>
+      call("POST", "/actions", {
+        actions: [
+          {
+            type: "key",
+            id: "keyboard",
+            actions: [...text].flatMap((value) => [{ type: "keyDown", value }, { type: "keyUp", value }]),
+          },
+        ],
+      }),
+    /** Presses a key combination, such as press("Control", "s"). */
+    press(...combo) {
+      const values = combo.map((k) => keys[k] ?? k);
+      const actions = [
+        ...values.map((value) => ({ type: "keyDown", value })),
+        ...values.toReversed().map((value) => ({ type: "keyUp", value })),
+      ];
+      return call("POST", "/actions", { actions: [{ type: "key", id: "keyboard", actions }] });
+    },
+    async screenshot(path) {
+      writeFileSync(path, Buffer.from(await call("GET", "/screenshot"), "base64"));
+    },
+  };
+  await app.start();
+  return app;
+}
+
+/** Retries an assertion about something outside the page, such as a file. */
+export async function eventually(check) {
+  const end = Date.now() + 5000;
+  for (;;) {
+    try {
+      return await check();
+    } catch (e) {
+      if (Date.now() > end) throw e;
+      await sleep(50);
+    }
+  }
+}

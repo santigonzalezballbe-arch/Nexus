@@ -1,8 +1,9 @@
 //! Creates files and folders in the user's library folder and describes items on disk.
 
 use std::fs::{self, File};
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::io::{ErrorKind, Write};
+use std::path::{Component, Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
 
@@ -26,13 +27,19 @@ impl ItemKind {
         }
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
         match ext.to_ascii_lowercase().as_str() {
-            "txt" | "md" | "rtf" | "doc" | "docx" | "odt" | "pdf" => Self::Document,
-            "csv" | "tsv" | "xls" | "xlsx" | "ods" => Self::Sheet,
-            "ppt" | "pptx" | "odp" => Self::Slides,
+            "nxdoc" | "txt" | "md" | "rtf" | "doc" | "docx" | "odt" | "pdf" => Self::Document,
+            "nxsheet" | "csv" | "tsv" | "xls" | "xlsx" | "ods" => Self::Sheet,
+            "nxslides" | "ppt" | "pptx" | "odp" => Self::Slides,
             "html" | "htm" => Self::Site,
             _ => Self::Other,
         }
     }
+}
+
+/// Whether the app edits this file itself. Everything else opens in the system's default app.
+pub fn is_native(path: &Path) -> bool {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    ["nxdoc", "nxsheet", "nxslides"].contains(&ext)
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -40,6 +47,7 @@ impl ItemKind {
 pub enum NewItemKind {
     Document,
     Sheet,
+    Slides,
     Folder,
 }
 
@@ -47,8 +55,9 @@ pub enum NewItemKind {
 pub fn create_item(dir: &Path, kind: NewItemKind, name: &str) -> Result<PathBuf, Error> {
     let name = valid_name(name)?;
     let path = dir.join(match kind {
-        NewItemKind::Document => with_extension(name, ".txt"),
-        NewItemKind::Sheet => with_extension(name, ".csv"),
+        NewItemKind::Document => with_extension(name, ".nxdoc"),
+        NewItemKind::Sheet => with_extension(name, ".nxsheet"),
+        NewItemKind::Slides => with_extension(name, ".nxslides"),
         NewItemKind::Folder => name.to_owned(),
     });
     fs::create_dir_all(dir)?;
@@ -64,11 +73,7 @@ pub fn create_item(dir: &Path, kind: NewItemKind, name: &str) -> Result<PathBuf,
 }
 
 fn with_extension(name: &str, ext: &str) -> String {
-    if name.to_lowercase().ends_with(ext) {
-        name.to_owned()
-    } else {
-        format!("{name}{ext}")
-    }
+    if name.to_lowercase().ends_with(ext) { name.to_owned() } else { format!("{name}{ext}") }
 }
 
 /// Accepts only names that work on Windows, macOS and Linux, so a library can move between them.
@@ -76,9 +81,8 @@ fn valid_name(name: &str) -> Result<&str, Error> {
     const RESERVED: &[&str] = &["CON", "PRN", "AUX", "NUL"];
     let name = name.trim();
     let stem = name.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
-    let is_port = |prefix| {
-        stem.strip_prefix(prefix).is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit())
-    };
+    let is_port =
+        |prefix| stem.strip_prefix(prefix).is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit());
     if name.is_empty() || name.starts_with('.') || name.ends_with('.') {
         return Err(Error::InvalidName("no puede estar vacío ni empezar o acabar en punto"));
     }
@@ -94,6 +98,75 @@ fn valid_name(name: &str) -> Result<&str, Error> {
     Ok(name)
 }
 
+/// Renames within the same folder. The extension is part of `name`.
+pub fn rename(path: &Path, name: &str) -> Result<PathBuf, Error> {
+    let target = path.with_file_name(valid_name(name)?);
+    // On case-insensitive disks, changing only the case finds the file itself.
+    let same_file = || matches!((target.canonicalize(), path.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    if target.symlink_metadata().is_ok() && !same_file() {
+        return Err(Error::AlreadyExists);
+    }
+    fs::rename(path, &target)?;
+    Ok(target)
+}
+
+/// Moves an item into the folder `dir`, also across disks for files.
+pub fn move_into(path: &Path, dir: &Path) -> Result<PathBuf, Error> {
+    let target = dir.join(path.file_name().ok_or(Error::OutsideWorkspace)?);
+    if dir.canonicalize()?.starts_with(path.canonicalize()?) {
+        return Err(Error::OutsideWorkspace);
+    }
+    if target.symlink_metadata().is_ok() {
+        return Err(Error::AlreadyExists);
+    }
+    match fs::rename(path, &target) {
+        Err(e) if e.kind() == ErrorKind::CrossesDevices && path.is_file() => {
+            fs::copy(path, &target)?;
+            fs::remove_file(path)?;
+        }
+        other => other?,
+    }
+    Ok(target)
+}
+
+/// Joins a relative path to `root`, refusing anything that would leave it, also through links.
+pub fn resolve(root: &Path, relative: &str) -> Result<PathBuf, Error> {
+    let relative = Path::new(relative);
+    if !relative.components().all(|c| matches!(c, Component::Normal(_))) {
+        return Err(Error::OutsideWorkspace);
+    }
+    let path = root.join(relative);
+    let folder = if path == root { root } else { path.parent().unwrap_or(root) };
+    if !folder.canonicalize()?.starts_with(root.canonicalize()?) {
+        return Err(Error::OutsideWorkspace);
+    }
+    Ok(path)
+}
+
+/// Identifies the content of a file on disk, to notice changes made by other programs.
+pub fn version(path: &Path) -> Result<String, Error> {
+    let meta = fs::metadata(path)?;
+    let modified = meta.modified()?.duration_since(UNIX_EPOCH).unwrap_or_default();
+    Ok(format!("{}-{}", modified.as_nanos(), meta.len()))
+}
+
+/// Replaces a file in one step, so a crash never leaves it half written.
+pub fn write_atomic(path: &Path, content: &[u8]) -> Result<(), Error> {
+    let name = path.file_name().ok_or(Error::OutsideWorkspace)?.to_string_lossy();
+    let tmp = path.with_file_name(format!(".{name}.nexus-tmp"));
+    let write = || -> std::io::Result<()> {
+        let mut file = File::create(&tmp)?;
+        file.write_all(content)?;
+        if let Ok(meta) = fs::metadata(path) {
+            file.set_permissions(meta.permissions())?;
+        }
+        file.sync_all()?;
+        fs::rename(&tmp, path)
+    };
+    write().inspect_err(|_| drop(fs::remove_file(&tmp)))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,10 +176,10 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("Nexus Office");
         let doc = create_item(&dir, NewItemKind::Document, "  Informe año 2027 ").unwrap();
-        assert_eq!(doc, dir.join("Informe año 2027.txt"));
+        assert_eq!(doc, dir.join("Informe año 2027.nxdoc"));
         assert_eq!(ItemKind::of(&doc), ItemKind::Document);
-        let sheet = create_item(&dir, NewItemKind::Sheet, "gastos.CSV").unwrap();
-        assert_eq!(sheet, dir.join("gastos.CSV"));
+        let sheet = create_item(&dir, NewItemKind::Sheet, "gastos.NXSHEET").unwrap();
+        assert_eq!(sheet, dir.join("gastos.NXSHEET"));
         assert_eq!(ItemKind::of(&sheet), ItemKind::Sheet);
         let folder = create_item(&dir, NewItemKind::Folder, "v1.2").unwrap();
         assert_eq!(ItemKind::of(&folder), ItemKind::Folder);
@@ -126,12 +199,60 @@ mod tests {
     fn rejects_unsafe_names() {
         let tmp = tempfile::tempdir().unwrap();
         let long = "a".repeat(201);
-        for name in ["", "  ", ".", "..", "../x", "/etc/x", "a\\b", "C:x", "a\nb", "nul", "COM1.x", ".x", "x.", &long] {
+        for name in
+            ["", "  ", ".", "..", "../x", "/etc/x", "a\\b", "C:x", "a\nb", "nul", "COM1.x", ".x", "x.", &long]
+        {
             let result = create_item(tmp.path(), NewItemKind::Folder, name);
             assert!(matches!(result, Err(Error::InvalidName(_))), "{name:?}");
         }
         assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 0);
         assert!(valid_name("Común").is_ok());
         assert!(valid_name("COMPRAS").is_ok());
+    }
+
+    #[test]
+    fn rename_and_move_never_overwrite() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (a, b) = (tmp.path().join("a.txt"), tmp.path().join("b.txt"));
+        fs::write(&a, "a").unwrap();
+        fs::write(&b, "b").unwrap();
+        assert!(matches!(rename(&a, "b.txt"), Err(Error::AlreadyExists)));
+        assert!(matches!(rename(&a, "../c.txt"), Err(Error::InvalidName(_))));
+        let c = rename(&a, "c.txt").unwrap();
+        let dir = create_item(tmp.path(), NewItemKind::Folder, "dir").unwrap();
+        let moved = move_into(&c, &dir).unwrap();
+        assert_eq!(fs::read_to_string(moved).unwrap(), "a");
+        let sub = create_item(&dir, NewItemKind::Folder, "sub").unwrap();
+        assert!(move_into(&dir, &sub).is_err());
+        assert!(move_into(&dir, &dir).is_err());
+    }
+
+    #[test]
+    fn resolve_stays_inside_the_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("root");
+        fs::create_dir_all(root.join("sub")).unwrap();
+        assert_eq!(resolve(&root, "").unwrap(), root);
+        assert_eq!(resolve(&root, "sub/x.txt").unwrap(), root.join("sub/x.txt"));
+        for bad in ["..", "sub/../../x", "/etc/passwd"] {
+            assert!(matches!(resolve(&root, bad), Err(Error::OutsideWorkspace)), "{bad}");
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(tmp.path(), root.join("link")).unwrap();
+            assert!(matches!(resolve(&root, "link/x"), Err(Error::OutsideWorkspace)));
+        }
+    }
+
+    #[test]
+    fn atomic_write_replaces_and_changes_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("a.nxdoc");
+        write_atomic(&path, b"uno").unwrap();
+        let before = version(&path).unwrap();
+        write_atomic(&path, b"cuatro").unwrap();
+        assert_ne!(version(&path).unwrap(), before);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "cuatro");
+        assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
     }
 }
