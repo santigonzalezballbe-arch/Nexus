@@ -8,14 +8,14 @@ An offline-first desktop office suite: Writer, Sheets, Slides, Files, Calendar a
 
 ## Status
 
-Milestone 1 (desktop shell + local persistence) is done: the app opens a window, creates `nexus.db` in the OS app-data folder, runs schema migrations, and persists the light/dark theme.
+Milestones 1 and 2 are done. The app opens on a dashboard where you create text files, CSV sheets and folders in `Documents/Nexus Office`, open any file with the system's default app, and return to recent items. Theme (system, light or dark) and recents persist in `nexus.db`.
 
 | Milestone | Scope | Status |
 |---|---|---|
 | 0 | Rattle spike (verified engine, Linux x86-64 only) | Not started; needs a 32 GiB Linux machine |
 | 1 | Desktop shell + SQLite persistence | Done |
-| 2 | Design system | Next |
-| 3 | Local database (workspaces, recents, metadata) | |
+| 2 | Design system: tokens, themes, components, dashboard | Done |
+| 3 | Local database (workspaces, recents, metadata) | Next |
 | 4 | Nexus Files | |
 | 5 | Nexus Writer | |
 | 6 | Nexus Sheets (formula engine in Rust, Rattle twin on Linux) | |
@@ -29,9 +29,14 @@ Milestone 1 (desktop shell + local persistence) is done: the app opens a window,
 ```
 apps/desktop/          Tauri app
   src/                 Svelte 5 + TypeScript UI (SvelteKit, static SPA)
-  src-tauri/src/       Rust backend: lib.rs (commands), db.rs (SQLite + migrations)
+    lib/design-system/ tokens.css (colors, type, spacing) and base components
+    lib/shell/         sidebar and dashboard parts
+    lib/ipc.ts         typed wrappers around the Tauri commands
+  src-tauri/src/       Rust backend: lib.rs (commands), db.rs (SQLite + migrations), library.rs (files)
 docs/adr/              Architecture decision records
 ```
+
+The UI is in Spanish. Colors come only from `tokens.css`, where each is written once as `light-dark(light, dark)`. An app is linked from the sidebar only once it works.
 
 Folders for later milestones (`crates/nexus-core`, `rattle/`, `protocol/`) are added when their milestone starts.
 

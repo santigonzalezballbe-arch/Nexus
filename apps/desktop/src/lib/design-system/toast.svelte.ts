@@ -1,0 +1,25 @@
+export interface Toast {
+  id: number;
+  message: string;
+  tone: "success" | "error";
+  action?: { label: string; run: () => void };
+}
+
+let nextId = 0;
+export const toasts = $state<Toast[]>([]);
+
+export function dismiss(id: number) {
+  const at = toasts.findIndex((t) => t.id === id);
+  if (at >= 0) toasts.splice(at, 1);
+}
+
+export function toast(message: string, action?: Toast["action"]) {
+  const id = nextId++;
+  toasts.push({ id, message, tone: "success", action });
+  setTimeout(() => dismiss(id), 7000);
+}
+
+/** Errors stay until dismissed, so they cannot be missed. */
+export function toastError(error: unknown) {
+  toasts.push({ id: nextId++, message: String(error), tone: "error" });
+}
