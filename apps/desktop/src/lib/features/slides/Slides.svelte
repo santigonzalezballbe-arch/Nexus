@@ -35,6 +35,10 @@
   import Type from "@lucide/svelte/icons/type";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import Wallpaper from "@lucide/svelte/icons/wallpaper";
+  import { Assistant } from "$lib/ai/assistant.svelte";
+  import AssistantPanel from "$lib/ai/AssistantPanel.svelte";
+  import CircleButton from "$lib/ai/CircleButton.svelte";
+  import CircleOverlay from "$lib/ai/CircleOverlay.svelte";
   import Button from "$lib/design-system/Button.svelte";
   import ColorPicker from "$lib/design-system/ColorPicker.svelte";
   import ContextMenu, { type ContextItem, type ContextMenuState } from "$lib/design-system/ContextMenu.svelte";
@@ -50,6 +54,7 @@
   import { exportFile } from "$lib/ipc";
   import { openItem } from "$lib/open";
   import { isTyping } from "$lib/shell/shell.svelte";
+  import { pick } from "./circle";
   import {
     box,
     copyElement,
@@ -216,6 +221,7 @@
     );
 
   function select(i: number) {
+    assistant?.reset();
     index = Math.max(0, Math.min(deck.slides.length - 1, i));
     selected = [];
     editing = null;
@@ -308,7 +314,36 @@
     }
   }
 
+  let assistant = $state.raw<Assistant | null>(null);
+  /** Elements that the assistant proposes, shown in place of the ones of the slide. */
+  let proposed = $state.raw<Element[] | null>(null);
+  function toggleCircle() {
+    if (assistant) {
+      assistant.reset();
+      assistant = null;
+      return;
+    }
+    selected = [];
+    editing = null;
+    assistant = new Assistant((path) =>
+      pick(document.querySelector<HTMLElement>(".frame")!, path, {
+        deck,
+        slide,
+        title,
+        onshow: (elements) => (proposed = elements),
+        onaccept: (elements) => setElements(elements),
+        onedit(ids) {
+          toggleCircle();
+          selected = ids;
+          const [only] = picked;
+          if (picked.length === 1 && only.type !== "image" && !isLine(only)) editing = only.id;
+        },
+      }),
+    );
+  }
+
   function present(from: number) {
+    if (assistant) toggleCircle();
     editing = null;
     index = from;
     presenting = true;
@@ -317,7 +352,7 @@
   let pasting: ReturnType<typeof setTimeout> | undefined;
   function onpaste(e: ClipboardEvent) {
     const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
-    if (presenting || !files.length) return;
+    if (presenting || assistant || !files.length) return;
     // An image from another program wins over elements copied here.
     clearTimeout(pasting);
     e.preventDefault();
@@ -343,6 +378,7 @@
       e.preventDefault();
       return present(e.shiftKey ? index : 0);
     }
+    if (assistant) return;
     if (e.key === "Escape" && editing) return void (editing = null);
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
@@ -422,6 +458,7 @@
 
 <EditorFrame {session} home="/slides">
   {#snippet actions()}
+    <CircleButton active={!!assistant} onclick={() => presenting || toggleCircle()} />
     <Menu
       label="Exportar"
       variant="secondary"
@@ -437,7 +474,7 @@
     </Button>
   {/snippet}
 
-  <div class="toolbar" role="toolbar" aria-label="Herramientas">
+  <div class="toolbar" role="toolbar" aria-label="Herramientas" inert={!!assistant}>
     <ToolButton label="Deshacer (Ctrl+Z)" icon={Undo2} disabled={!past.length} onclick={undo} />
     <ToolButton label="Rehacer (Ctrl+Y)" icon={Redo2} disabled={!future.length} onclick={redo} />
     <i></i>
@@ -642,7 +679,7 @@
 
     <div class="main">
       <Stage
-        {slide}
+        slide={proposed ? { ...slide, elements: proposed } : slide}
         theme={deck.theme}
         bind:selected
         bind:editing
@@ -659,7 +696,9 @@
         oncellfocus={(row, col) => (cell = { row, col })}
         {oncontextmenu}
         ondropfiles={(files, x, y) => addImages(files, x, y)}
-      />
+      >
+        {#if assistant}<CircleOverlay {assistant} />{/if}
+      </Stage>
       <textarea
         class="notes"
         aria-label="Notas del orador"
@@ -668,6 +707,7 @@
         oninput={(e) => changeSlide({ notes: e.currentTarget.value }, `notes ${slide.id}`)}
       ></textarea>
     </div>
+    {#if assistant}<AssistantPanel {assistant} onclose={toggleCircle} />{/if}
   </div>
 </EditorFrame>
 
@@ -684,6 +724,9 @@
 {/if}
 
 <style>
+  .toolbar[inert] {
+    opacity: 0.45;
+  }
   .toolbar {
     display: flex;
     flex-wrap: wrap;

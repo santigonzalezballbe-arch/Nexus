@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import { HEIGHT, isLine, WIDTH, type Element, type Slide, type ThemeId } from "./deck";
   import SlideView from "./SlideView.svelte";
 
@@ -14,6 +14,8 @@
     oncellfocus: (row: number, col: number) => void;
     oncontextmenu: (e: MouseEvent) => void;
     ondropfiles: (files: FileList, x: number, y: number) => void;
+    /** Drawn over all the area around the slide. */
+    children?: Snippet;
   }
   let {
     slide,
@@ -26,6 +28,7 @@
     oncellfocus,
     oncontextmenu,
     ondropfiles,
+    children,
   }: Props = $props();
 
   const MARGIN = 24;
@@ -277,10 +280,12 @@
       ></div>
     {/if}
   </div>
+  {@render children?.()}
 </div>
 
 <style>
   .area {
+    position: relative;
     display: grid;
     flex: 1;
     place-items: center;

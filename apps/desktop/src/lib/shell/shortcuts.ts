@@ -13,6 +13,7 @@ export const shortcuts: { title: string; href?: string; keys: Shortcut[] }[] = [
     keys: [
       ["Ctrl+K", "Buscar archivos y acciones"],
       ["Ctrl+Mayús+P", "Lo mismo, también en Writer"],
+      ["Ctrl+J", "Rodear y editar, en Writer, Slides y Sites"],
       ["Ctrl+N", "Crear algo nuevo"],
       ["Ctrl+O", "Abrir un archivo"],
       ["Ctrl+1 a Ctrl+8", "Ir a cada app"],

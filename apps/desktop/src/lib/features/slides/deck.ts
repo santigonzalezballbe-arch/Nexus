@@ -237,7 +237,67 @@ export function outline({ shape, w, h, rising, reverse }: Box): string {
 const shapes: Shape[] = ["none", "rect", "round", "ellipse", "triangle", "diamond", "arrow", "line", "pointer"];
 const roles: Role[] = ["background", "text", "muted", "accent", "soft"];
 
-/** Reads a file. Values of the wrong type fall back to defaults, because other programs can edit it. */
+// Values of the wrong type fall back to defaults, because other programs can write them.
+const number = (v: unknown, or: number) => (typeof v === "number" && Number.isFinite(v) ? v : or);
+const text = (v: unknown) => (typeof v === "string" ? v : "");
+const one = <T>(options: readonly T[], v: unknown, or: T) => (options.includes(v as T) ? (v as T) : or);
+const color = <T>(v: unknown, or: T): Color | T =>
+  roles.includes(v as Role) || /^#[\da-f]{6}$/i.test(text(v)) ? (v as Color) : or;
+
+/** Reads an element from outside. Empty when there is nothing to show of it. */
+export function readElement(e: Record<string, unknown>): Element[] {
+  const frame = {
+    id: newId(),
+    x: number(e.x, 0),
+    y: number(e.y, 0),
+    w: Math.max(0, number(e.w, 200)),
+    h: Math.max(0, number(e.h, 100)),
+  };
+  if (e.type === "image") {
+    const src = text(e.src);
+    return src.startsWith("data:image/") ? [{ ...frame, type: "image", src, alt: text(e.alt) }] : [];
+  }
+  if (e.type === "table") {
+    const rows = (Array.isArray(e.cells) ? e.cells : []).filter(Array.isArray).slice(0, 100);
+    const cols = Math.min(30, Math.max(0, ...rows.map((r) => r.length)));
+    if (!cols) return [];
+    return [
+      {
+        ...frame,
+        type: "table",
+        cells: rows.map((row) => Array.from({ length: cols }, (_, c) => text(row[c]))),
+        size: Math.min(400, Math.max(6, number(e.size, 18))),
+        align: one(["left", "center", "right"] as const, e.align, "left"),
+        color: color(e.color, "text"),
+        accent: color(e.accent, "accent"),
+        header: e.header !== false,
+        striped: e.striped !== false,
+      },
+    ];
+  }
+  return [
+    box({
+      ...frame,
+      shape: one(shapes, e.shape, "none"),
+      fill: color(e.fill, null),
+      stroke: color(e.stroke, null),
+      rising: e.rising === true,
+      reverse: e.reverse === true,
+      text: text(e.text),
+      placeholder: text(e.placeholder) || undefined,
+      size: Math.min(400, Math.max(6, number(e.size, 24))),
+      bold: e.bold === true,
+      italic: e.italic === true,
+      ...(e.underline === true && { underline: true }),
+      bullets: e.bullets === true,
+      align: one(["left", "center", "right"] as const, e.align, "left"),
+      valign: one(["top", "middle", "bottom"] as const, e.valign, "top"),
+      color: color(e.color, "text"),
+    }),
+  ];
+}
+
+/** Reads a file. */
 export function parse(content: string): Deck {
   if (!content.trim()) return { theme: "paper", slides: [newSlide(layouts[0].elements())] };
   let file;
@@ -251,69 +311,12 @@ export function parse(content: string): Deck {
   }
   if (file.version !== 1) throw new Error("La presentación es de una versión más nueva de Nexus Office.");
 
-  const number = (v: unknown, or: number) => (typeof v === "number" && Number.isFinite(v) ? v : or);
-  const text = (v: unknown) => (typeof v === "string" ? v : "");
-  const one = <T>(options: readonly T[], v: unknown, or: T) => (options.includes(v as T) ? (v as T) : or);
-  const color = <T>(v: unknown, or: T): Color | T =>
-    roles.includes(v as Role) || /^#[\da-f]{6}$/i.test(text(v)) ? (v as Color) : or;
-
-  const element = (e: Record<string, unknown>): Element[] => {
-    const frame = {
-      id: newId(),
-      x: number(e.x, 0),
-      y: number(e.y, 0),
-      w: Math.max(0, number(e.w, 200)),
-      h: Math.max(0, number(e.h, 100)),
-    };
-    if (e.type === "image") {
-      const src = text(e.src);
-      return src.startsWith("data:image/") ? [{ ...frame, type: "image", src, alt: text(e.alt) }] : [];
-    }
-    if (e.type === "table") {
-      const rows = (Array.isArray(e.cells) ? e.cells : []).filter(Array.isArray).slice(0, 100);
-      const cols = Math.min(30, Math.max(0, ...rows.map((r) => r.length)));
-      if (!cols) return [];
-      return [
-        {
-          ...frame,
-          type: "table",
-          cells: rows.map((row) => Array.from({ length: cols }, (_, c) => text(row[c]))),
-          size: Math.min(400, Math.max(6, number(e.size, 18))),
-          align: one(["left", "center", "right"] as const, e.align, "left"),
-          color: color(e.color, "text"),
-          accent: color(e.accent, "accent"),
-          header: e.header !== false,
-          striped: e.striped !== false,
-        },
-      ];
-    }
-    return [
-      box({
-        ...frame,
-        shape: one(shapes, e.shape, "none"),
-        fill: color(e.fill, null),
-        stroke: color(e.stroke, null),
-        rising: e.rising === true,
-        reverse: e.reverse === true,
-        text: text(e.text),
-        placeholder: text(e.placeholder) || undefined,
-        size: Math.min(400, Math.max(6, number(e.size, 24))),
-        bold: e.bold === true,
-        italic: e.italic === true,
-        ...(e.underline === true && { underline: true }),
-        bullets: e.bullets === true,
-        align: one(["left", "center", "right"] as const, e.align, "left"),
-        valign: one(["top", "middle", "bottom"] as const, e.valign, "top"),
-        color: color(e.color, "text"),
-      }),
-    ];
-  };
   const slides = file.slides.map(
     (s: Record<string, unknown>): Slide => ({
       id: newId(),
       background: color(s?.background, "background"),
       notes: text(s?.notes),
-      elements: (Array.isArray(s?.elements) ? s.elements : []).filter(Boolean).flatMap(element),
+      elements: (Array.isArray(s?.elements) ? s.elements : []).filter(Boolean).flatMap(readElement),
     }),
   );
   return {

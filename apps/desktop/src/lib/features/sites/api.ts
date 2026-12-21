@@ -9,6 +9,8 @@ export interface Site {
 }
 
 export const siteInfo = (id: number) => invoke<Site>("site_info", { id });
+/** The style sheets of the site, one after another. */
+export const siteStyles = (id: number) => invoke<string>("site_styles", { id });
 /** Another file of the site that contains the page `id`. */
 export const openFile = (id: number, path: string) => invoke<RecentItem>("site_open", { id, path });
 export const addPage = (id: number, name: string, content: string) =>

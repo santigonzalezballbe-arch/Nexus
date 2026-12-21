@@ -85,6 +85,14 @@ pub fn site_open(db: State<'_, Db>, id: i64, path: String) -> Result<RecentItem,
     remember(&db, &file)
 }
 
+/// The style sheets of the site one after another, which the AI needs to match its look.
+#[tauri::command(async)]
+pub fn site_styles(db: State<'_, Db>, id: i64) -> Result<String, Error> {
+    let root = root_of(&existing_recent(&db, id)?);
+    let sheets = list(&root).into_iter().filter(|f| f.ends_with(".css"));
+    Ok(sheets.filter_map(|f| fs::read_to_string(root.join(f)).ok()).collect::<Vec<_>>().join("\n"))
+}
+
 /// Adds a page next to the page `id`.
 #[tauri::command(async)]
 pub fn site_add_page(db: State<'_, Db>, id: i64, name: String, content: String) -> Result<RecentItem, Error> {

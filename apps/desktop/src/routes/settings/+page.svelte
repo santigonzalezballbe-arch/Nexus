@@ -2,6 +2,7 @@
   import Monitor from "@lucide/svelte/icons/monitor";
   import Moon from "@lucide/svelte/icons/moon";
   import Sun from "@lucide/svelte/icons/sun";
+  import AiSettings from "$lib/ai/AiSettings.svelte";
   import Button from "$lib/design-system/Button.svelte";
   import Dialog from "$lib/design-system/Dialog.svelte";
   import { toast, toastError } from "$lib/design-system/toast.svelte";
@@ -59,6 +60,8 @@
       {/each}
     </div>
   </div>
+
+  <AiSettings />
 
   <div class="row">
     <div>

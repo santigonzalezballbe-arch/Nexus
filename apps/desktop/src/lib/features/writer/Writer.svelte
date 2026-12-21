@@ -52,6 +52,10 @@
   import Underline from "@lucide/svelte/icons/underline";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import X from "@lucide/svelte/icons/x";
+  import { Assistant } from "$lib/ai/assistant.svelte";
+  import AssistantPanel from "$lib/ai/AssistantPanel.svelte";
+  import CircleButton from "$lib/ai/CircleButton.svelte";
+  import CircleOverlay from "$lib/ai/CircleOverlay.svelte";
   import Button from "$lib/design-system/Button.svelte";
   import ColorPicker from "$lib/design-system/ColorPicker.svelte";
   import ContextMenu, { type ContextItem, type ContextMenuState } from "$lib/design-system/ContextMenu.svelte";
@@ -68,6 +72,7 @@
   import type { DocumentSession } from "$lib/documents/session.svelte";
   import { exportFile } from "$lib/ipc";
   import { openItem } from "$lib/open";
+  import { pick, proposals } from "./circle";
   import { toHtmlFile } from "./convert";
   import { fonts } from "./marks";
   import { toDocx } from "./docx";
@@ -118,6 +123,7 @@
       onUpdate: () => session.changed(),
     });
     editor.registerPlugin(search());
+    editor.registerPlugin(proposals());
     session.serialize = () => serialize(editor.getJSON(), setup);
     revision++;
     return () => editor.destroy();
@@ -290,6 +296,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
+    if (assistant) return;
     if (e.key === "Escape" && find) closeFind();
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
       e.preventDefault();
@@ -305,6 +312,27 @@
       resize(e.key === ">" ? 1 : -1);
     }
   }
+
+  let assistant = $state.raw<Assistant | null>(null);
+  /** While circling, the document only changes through the assistant. */
+  function toggleCircle() {
+    if (assistant) {
+      assistant.reset();
+      assistant = null;
+    } else {
+      find = null;
+      assistant = new Assistant((path) =>
+        pick(editor, title, path, (from, to) => {
+          toggleCircle();
+          editor.chain().focus().setTextSelection({ from, to }).run();
+        }),
+      );
+    }
+    editor.setEditable(!assistant, false);
+    if (assistant) editor.commands.blur();
+    else editor.commands.focus();
+  }
+
   function closeFind() {
     find = null;
     editor.commands.focus();
@@ -517,6 +545,7 @@
 
 <EditorFrame {session} home="/writer">
   {#snippet actions()}
+    <CircleButton active={!!assistant} onclick={toggleCircle} />
     <Menu
       label="Exportar"
       variant="secondary"
@@ -533,16 +562,18 @@
     </Menu>
   {/snippet}
 
-  <Ribbon
-    accent="var(--app-writer)"
-    {fixed}
-    tabs={[
-      { label: "Inicio", tools: homeTools },
-      { label: "Insertar", tools: insertTools },
-      { label: "Página", tools: pageTools },
-      ...(inTable ? [{ label: "Tabla", tools: tableTools, contextual: true }] : []),
-    ]}
-  />
+  <div class="tools" inert={!!assistant}>
+    <Ribbon
+      accent="var(--app-writer)"
+      {fixed}
+      tabs={[
+        { label: "Inicio", tools: homeTools },
+        { label: "Insertar", tools: insertTools },
+        { label: "Página", tools: pageTools },
+        ...(inTable ? [{ label: "Tabla", tools: tableTools, contextual: true }] : []),
+      ]}
+    />
+  </div>
 
   {#if find}
     <form
@@ -577,7 +608,9 @@
     <div class="scroll">
       <div class="page" bind:this={page} style:--page-width="{setup.landscape ? 1080 : setup.size === "A5" ? 620 : 816}px" {oncontextmenu} role="none">
         <div bind:this={element}></div>
-        {#if live() && page}
+        {#if assistant}
+          <CircleOverlay {assistant} />
+        {:else if live() && page}
           <TableHandles
             editor={live()!}
             {revision}
@@ -590,6 +623,7 @@
         {/if}
       </div>
     </div>
+    {#if assistant}<AssistantPanel {assistant} onclose={toggleCircle} />{/if}
   </div>
   <footer>{live()?.storage.characterCount.words() ?? 0} palabras</footer>
 </EditorFrame>
@@ -609,6 +643,9 @@
 {/if}
 
 <style>
+  .tools[inert] {
+    opacity: 0.45;
+  }
   .find {
     display: flex;
     flex-wrap: wrap;
@@ -901,6 +938,22 @@
       color: var(--text-muted);
       content: attr(data-placeholder);
       pointer-events: none;
+    }
+    .replaced {
+      background: color-mix(in srgb, var(--danger) 9%, transparent);
+      text-decoration: line-through;
+      text-decoration-color: var(--danger);
+      opacity: 0.65;
+    }
+    .proposed {
+      margin: 0.6em -12px;
+      padding: 10px 12px 4px;
+      border-left: 3px solid var(--ai);
+      border-radius: 3px;
+      background: color-mix(in srgb, var(--ai) 9%, transparent);
+    }
+    .proposed > *:first-child {
+      margin-top: 0;
     }
     .ProseMirror-search-match {
       background: #fdf0b5;

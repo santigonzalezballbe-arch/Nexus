@@ -66,6 +66,8 @@
   --on-primary: light-dark(#ffffff, #17181a);
   --focus: light-dark(#2a62d8, #7aa5ff);
   --danger: light-dark(#b3261e, #ff8d85);
+  /* What the user circles, and what the AI proposes for it. */
+  --ai: light-dark(#7a3ea1, #c79be6);
 
   /* One hue per app. Chrome stays neutral so these identify the kind of file. */
   --app-writer: light-dark(#2a5fd0, #7ea6fb);

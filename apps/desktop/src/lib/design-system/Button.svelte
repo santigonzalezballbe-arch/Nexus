@@ -46,6 +46,9 @@
   .ghost:hover:enabled {
     background: var(--bg-hover);
   }
+  [aria-pressed="true"] {
+    background: var(--bg-active);
+  }
   .ghost {
     color: var(--text-muted);
   }

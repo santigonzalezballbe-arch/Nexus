@@ -13,8 +13,9 @@ use anthropic::types::models::ModelListParams;
 use anthropic::{ApiErrorKind, CallError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tauri::State;
 use tauri::async_runtime::spawn_blocking;
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::db::{Db, Feedback};
 use crate::error::Error;
@@ -47,6 +48,14 @@ impl Provider {
             Self::Claude => "claude-opus-5-6",
             Self::OpenAi => "gpt-6.3-astra",
             Self::Gemini => "gemini-3.8-flash",
+        }
+    }
+    /// Where the user creates a key.
+    fn keys_page(self) -> &'static str {
+        match self {
+            Self::Claude => "https://platform.claude.com/settings/keys",
+            Self::OpenAi => "https://platform.openai.com/api-keys",
+            Self::Gemini => "https://aistudio.google.com/apikey",
         }
     }
     fn url(self) -> String {
@@ -125,6 +134,11 @@ fn connection(db: &Db) -> Result<Option<Connection>, Error> {
 #[tauri::command(async)]
 pub fn ai_connection(db: State<'_, Db>) -> Result<Option<Connection>, Error> {
     connection(&db)
+}
+
+#[tauri::command]
+pub fn ai_open_keys(app: AppHandle, provider: Provider) -> Result<(), Error> {
+    Ok(app.opener().open_url(provider.keys_page(), None::<&str>)?)
 }
 
 /// Saves the key after checking with the service that it works.
@@ -270,23 +284,26 @@ impl Prompt {
             App::Writer => (
                 "a text document",
                 "`content` is HTML that replaces the whole selection. Use only p, h1, h2, h3, ul, ol, li, blockquote, \
-                 pre, hr, table, tr, th, td, img, a, strong, em, u, s, code, mark, br and span, and keep the attributes \
-                 and inline styles that the selection already has. Images have a short name as their src: keep it as it \
+                 pre, hr, table, tr, th, td, img, a, strong, em, u, s, code, mark, br and span, and the div, label and \
+                 input of the task lists and page breaks that are already there. Keep the attributes and inline styles \
+                 that the selection already has. Images have a short name as their src: keep it as it \
                  is, and never add images.",
             ),
             App::Slides => (
                 "a slide of a presentation",
-                "`content` is the list of elements that replaces the circled ones. Keep the `id` of an element you \
+                "`content` is the list of elements that replaces the circled ones, from back to front. Keep the `id` of an element you \
                  change, use an empty `id` for a new one, and leave out the ones to delete. The slide is 960 wide and \
                  540 high, and x and y are the top left corner. Text wraps inside its box, with 8 of padding and a line \
                  height of 1.25 times `size`: make sure it fits, and that elements do not overlap by accident. A color is \
                  a role of the theme (background, text, muted, accent, soft), which is preferred, or #rrggbb. An empty \
                  `fill` or `stroke` means none. Shape `none` is only text. With `bullets`, each line of the text is a \
-                 bullet. Never add images.",
+                 bullet. A `table` has its texts by row in `cells`, and `accent` is the color of its first row: leave \
+                 `cells` and `accent` empty in the other elements. Never add images.",
             ),
             App::Sites => (
                 "a web page",
-                "`content` is the HTML that replaces the whole selection, with one root element. Reuse the classes and \
+                "`content` is the HTML that replaces the whole selection, with the same outer elements unless \
+                 the change needs others. Reuse the classes and \
                  variables of the style sheet in the context, and use inline styles only for what they do not cover. \
                  Never add scripts, event attributes or files from the Internet. Keep the addresses of links and images.",
             ),
@@ -337,13 +354,14 @@ fn schema(app: App) -> Value {
         App::Writer | App::Sites => text.clone(),
         App::Slides => json!({ "type": "array", "items": object(json!({
             "id": text,
-            "type": { "type": "string", "enum": ["box", "image"] },
+            "type": { "type": "string", "enum": ["box", "image", "table"] },
             "x": number, "y": number, "w": number, "h": number,
             "shape": {
                 "type": "string",
                 "enum": ["none", "rect", "round", "ellipse", "triangle", "diamond", "arrow", "line", "pointer"],
             },
             "fill": text, "stroke": text, "color": text, "text": text,
+            "cells": { "type": "array", "items": { "type": "array", "items": text } }, "accent": text,
             "size": number, "bold": yes_no, "italic": yes_no, "bullets": yes_no,
             "align": { "type": "string", "enum": ["left", "center", "right"] },
             "valign": { "type": "string", "enum": ["top", "middle", "bottom"] },

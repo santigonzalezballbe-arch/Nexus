@@ -17,6 +17,11 @@
   import Smartphone from "@lucide/svelte/icons/smartphone";
   import Tablet from "@lucide/svelte/icons/tablet";
   import Undo2 from "@lucide/svelte/icons/undo-2";
+  import { Assistant } from "$lib/ai/assistant.svelte";
+  import AssistantPanel from "$lib/ai/AssistantPanel.svelte";
+  import { isCircleKey } from "$lib/ai/circle";
+  import CircleButton from "$lib/ai/CircleButton.svelte";
+  import CircleOverlay from "$lib/ai/CircleOverlay.svelte";
   import Button from "$lib/design-system/Button.svelte";
   import Menu from "$lib/design-system/Menu.svelte";
   import { toastError } from "$lib/design-system/toast.svelte";
@@ -29,6 +34,7 @@
   import { shellKeys } from "$lib/shell/shell.svelte";
   import NameDialog from "$lib/shell/NameDialog.svelte";
   import * as api from "./api";
+  import { pick } from "./circle";
   import CodeEditor from "./CodeEditor.svelte";
   import Inspector from "./Inspector.svelte";
   import { blocks, cleanHtml, elementsOf, ID, newPage, parse, preview, sectionOf, serialize, textBlock, usesInternet } from "./page";
@@ -152,12 +158,18 @@
     const live = frame?.contentDocument;
     if (!live) return;
     findShown();
+    if (assistant) assistant.moved++;
     live.addEventListener("click", onclick, true);
     live.addEventListener("dblclick", ondblclick, true);
     live.addEventListener("submit", (e) => e.preventDefault(), true);
     live.addEventListener("dragstart", (e) => e.preventDefault(), true);
     live.addEventListener("keydown", onkeydown);
     live.addEventListener("keydown", shellKeys);
+    live.addEventListener("keydown", (e) => {
+      if (!isCircleKey(e)) return;
+      e.preventDefault();
+      toggleCircle();
+    });
     live.addEventListener("input", saveWriting);
     // Only the text: styles from other programs would break the look of the site.
     live.addEventListener("paste", (e) => {
@@ -289,6 +301,39 @@
     });
   }
 
+  // ---- Circle and edit
+
+  let assistant = $state.raw<Assistant | null>(null);
+  async function toggleCircle() {
+    if (assistant) {
+      assistant.reset();
+      assistant = null;
+      return;
+    }
+    if (code) return;
+    select(null);
+    const styles = await api.siteStyles(id).catch(() => "");
+    assistant = new Assistant((path) =>
+      pick(path, {
+        page,
+        frame: frame!,
+        styles,
+        onshow: render,
+        onaccept(first) {
+          target = first;
+          setSource(serialize(page));
+          render();
+        },
+        onedit(e) {
+          toggleCircle();
+          const block = textBlock(e);
+          if (block) write(block);
+          else select(e);
+        },
+      }),
+    );
+  }
+
   function onkeydown(e: KeyboardEvent) {
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
@@ -296,6 +341,7 @@
       e.preventDefault();
       return void session.save();
     }
+    if (assistant) return;
     if (mod && key === "e" && isPage) {
       e.preventDefault();
       return showCode(!code);
@@ -338,13 +384,14 @@
 
 <EditorFrame {session} home="/sites" title={current && current !== "index.html" ? `${displayName({ ...session.item, name: "index.html" })} / ${session.item.name}` : displayName(session.item)}>
   {#snippet actions()}
+    {#if !code}<CircleButton active={!!assistant} onclick={toggleCircle} />{/if}
     <Button onclick={() => revealRecent(id).catch(toastError)} title="Mostrar la carpeta del sitio, para subirla a tu alojamiento web">
       <FolderOpen size={15} />Carpeta
     </Button>
     {#if isPage}<Button onclick={openInBrowser}><Globe size={15} />Abrir en el navegador</Button>{/if}
   {/snippet}
 
-  <div class="toolbar" role="toolbar" aria-label="Herramientas">
+  <div class="toolbar" role="toolbar" aria-label="Herramientas" inert={!!assistant}>
     <ToolButton label="Deshacer" icon={Undo2} disabled={!past.length} onclick={() => travel(true)} />
     <ToolButton label="Rehacer" icon={Redo2} disabled={!future.length} onclick={() => travel(false)} />
     {#if isPage}
@@ -395,8 +442,12 @@
           style:margin-left="{Math.max(0, (area.width - width * scale) / 2)}px"
         ></iframe>
         {#if online}<p>Esta página usa archivos de Internet que aquí no se cargan. En el navegador sí.</p>{/if}
+        {#if assistant}
+          <CircleOverlay {assistant} onwheel={(e) => frame?.contentWindow?.scrollBy(e.deltaX / scale, e.deltaY / scale)} />
+        {/if}
       </div>
-      <Inspector
+      {#if assistant}<AssistantPanel {assistant} onclose={toggleCircle} />
+      {:else}<Inspector
         {page}
         {target}
         {shown}
@@ -407,7 +458,7 @@
         onduplicate={duplicate}
         ondelete={remove}
         onreplaceimage={() => insertImage(true).catch(toastError)}
-      />
+      />{/if}
     {/if}
   </div>
 </EditorFrame>
@@ -426,6 +477,9 @@
 {/if}
 
 <style>
+  .toolbar[inert] {
+    opacity: 0.45;
+  }
   .toolbar {
     display: flex;
     flex-wrap: wrap;
