@@ -24,6 +24,8 @@ export function preview(page: Document, base: string): Document {
   const copy = page.cloneNode(true) as Document;
   elementsOf(copy).forEach((e, i) => e.setAttribute(ID, String(i)));
   copy.querySelectorAll("script, noscript, base, iframe, object, embed, meta[http-equiv]").forEach((e) => e.remove());
+  // Everything can be edited, also the answers that open with a click.
+  copy.querySelectorAll("details").forEach((e) => (e.open = true));
   const policy = copy.createElement("meta");
   policy.httpEquiv = "Content-Security-Policy";
   policy.content = "script-src 'none'; form-action 'none'";
@@ -35,6 +37,20 @@ export function preview(page: Document, base: string): Document {
   copy.head.append(style);
   return copy;
 }
+
+const HERE = "https://site.invalid/";
+/** Path inside the site of an address written in the page `from`. Null if it goes somewhere else. */
+export function inSite(address: string, from: string): string | null {
+  if (!URL.canParse(address, HERE + from)) return null;
+  const url = new URL(address, HERE + from);
+  return url.href.startsWith(HERE) ? decodeURIComponent(url.pathname.slice(1)) : null;
+}
+const stylesheets = (page: Document) => [...page.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet][href]")];
+/** The link to the style sheet `name`, which is relative to the page. */
+export const stylesheetOf = (page: Document, name: string) => stylesheets(page).find((l) => l.getAttribute("href") === name) ?? null;
+/** The style sheet of the site that this page uses, as it is written in it. */
+export const mainStyles = (page: Document, from: string) =>
+  stylesheets(page).map((l) => l.getAttribute("href")!).find((href) => inSite(href, from)) ?? null;
 
 /** Images, styles and fonts from the Internet, which the preview does not load. */
 export const usesInternet = (page: Document) =>
@@ -73,47 +89,70 @@ export function sectionOf(e: Element): Element {
   return section;
 }
 
+/** The ready-made pieces have better names than their tags. */
+const pieces: Record<string, string> = {
+  boton: "Botón", tarjeta: "Tarjeta", precio: "Precio", plato: "Plato", opinion: "Opinión", icono: "Icono", etiqueta: "Etiqueta",
+  marca: "Nombre del sitio", barra: "Cabecera", tarjetas: "Tarjetas", columnas: "Columnas", galeria: "Galería", equipo: "Equipo",
+  cifras: "Cifras", precios: "Precios", carta: "Carta", pasos: "Pasos", agenda: "Agenda", botones: "Botones", contacto: "Contacto",
+};
 const names: Record<string, string> = {
   a: "Enlace", article: "Artículo", aside: "Lateral", blockquote: "Cita", button: "Botón", div: "Bloque",
   footer: "Pie", form: "Formulario", h1: "Título 1", h2: "Título 2", h3: "Título 3", h4: "Título 4",
   header: "Cabecera", img: "Imagen", li: "Elemento", main: "Contenido", nav: "Menú", ol: "Lista numerada",
   p: "Párrafo", section: "Sección", span: "Texto", table: "Tabla", ul: "Lista", video: "Vídeo",
+  details: "Pregunta", summary: "Pregunta", figure: "Foto", figcaption: "Pie de foto", strong: "Negrita", tr: "Fila", td: "Celda",
 };
-export const nameOf = (e: Element) => names[e.localName] ?? `<${e.localName}>`;
+export const nameOf = (e: Element) => pieces[e.classList[0]] ?? names[e.localName] ?? `<${e.localName}>`;
+
+/** What people add more of: one more card, one more dish. */
+export const repeated = (e: Element) => e.closest<HTMLElement>(".tarjeta, .precio, .plato, .opinion, details, figure, li, tr, .equipo > div, .cifras > div");
 
 const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 
-export const blocks: { label: string; html: string }[] = [
-  { label: "Texto", html: "<section>\n<h2>Título</h2>\n<p>Escribe aquí tu texto.</p>\n</section>" },
-  {
-    label: "Portada",
-    html: '<section class="portada">\n<h1>Un titular claro</h1>\n<p>Una frase que explique qué ofreces.</p>\n<a class="boton" href="#">Empezar</a>\n</section>',
-  },
-  {
-    label: "Tarjetas",
-    html: `<section>\n<h2>Qué ofrezco</h2>\n<div class="tarjetas">\n${["Primera", "Segunda", "Tercera"]
-      .map((n) => `<div class="tarjeta">\n<h3>${n}</h3>\n<p>Explica esta idea en un par de frases.</p>\n</div>`)
-      .join("\n")}\n</div>\n</section>`,
-  },
-  {
-    label: "Dos columnas",
-    html: '<section>\n<div class="columnas">\n<div>\n<h2>Título</h2>\n<p>Texto de la primera columna.</p>\n</div>\n<div>\n<h2>Título</h2>\n<p>Texto de la segunda columna.</p>\n</div>\n</div>\n</section>',
-  },
-  { label: "Lista", html: "<section>\n<h2>Título</h2>\n<ul>\n<li>Primer punto</li>\n<li>Segundo punto</li>\n</ul>\n</section>" },
-  { label: "Cita", html: "<section>\n<blockquote>Una frase de alguien que te recomienda.</blockquote>\n<p>Nombre, empresa</p>\n</section>" },
-  { label: "Botón", html: '<section>\n<a class="boton" href="#">Texto del botón</a>\n</section>' },
-];
-
 /** A page with the head, header and footer of another one. */
-export function newPage(from: Document, title: string): string {
+export function newPage(from: Document, title: string, html = ""): string {
   const page = from.cloneNode(true) as Document;
-  page.title = title;
+  const site = page.querySelector(".marca")?.textContent?.trim();
+  page.title = site ? `${title} - ${site}` : title;
   page.querySelector("meta[name=description]")?.remove();
-  const content = `\n<section>\n<h1>${escape(title)}</h1>\n<p>Escribe aquí tu texto.</p>\n</section>\n`;
+  const start = `<section${html ? ' class="portada"' : ""}>\n<h1>${escape(title)}</h1>\n<p>Escribe aquí tu texto.</p>\n</section>`;
+  const content = `\n${[start, html].filter(Boolean).join("\n")}\n`;
   const main = page.querySelector("main");
   if (main) main.innerHTML = content;
   else page.body.innerHTML = content;
   return serialize(page);
+}
+
+/** Adds a link to the menu of a page, before the button if it ends with one. */
+export function addToMenu(page: Document, title: string, href: string): boolean {
+  const menu = page.querySelector("header nav");
+  if (!menu || [...menu.querySelectorAll("a")].some((a) => a.getAttribute("href") === href)) return false;
+  const link = page.createElement("a");
+  link.setAttribute("href", href);
+  link.textContent = title;
+  const button = menu.querySelector(":scope > .boton");
+  if (button) button.before(link, "\n");
+  else menu.append(link, "\n");
+  return true;
+}
+
+/** Name for an address: "Sobre mí" becomes "sobre-mi". */
+const slug = (text: string) =>
+  text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+/** Parts of the page that a link can go to, with the title that they show. */
+export const parts = (page: Document) =>
+  [...page.querySelectorAll<HTMLElement>("main > *, body > footer, body > header")].flatMap((e) => {
+    const label = e.querySelector("h1, h2, h3")?.textContent?.trim() || (e.id && nameOf(e));
+    return label ? [{ element: e, label }] : [];
+  });
+/** The id of a part, which it gets if it has none. */
+export function idOf(page: Document, { element, label }: { element: HTMLElement; label: string }): string {
+  const base = slug(label).slice(0, 40) || "parte";
+  for (let n = 1; !element.id; n++) {
+    const id = n === 1 ? base : `${base}-${n}`;
+    if (!page.getElementById(id)) element.id = id;
+  }
+  return element.id;
 }
 
 /** "rgb(1, 2, 3)" as "#010203". Null when it is transparent. */

@@ -22,5 +22,5 @@ export interface Gallery {
 /** Loaded when they are needed, because they come with their app. */
 export const galleries: Partial<Record<NewItemKind, () => Promise<Gallery>>> = {
   document: () => import("$lib/features/writer/gallery").then((m) => m.gallery),
-  // site: () => import("$lib/features/sites/gallery").then((m) => m.gallery),
+  site: () => import("$lib/features/sites/gallery").then((m) => m.gallery),
 };

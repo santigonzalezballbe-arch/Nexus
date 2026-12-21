@@ -4,9 +4,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use percent_encoding::percent_decode_str;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::http::{Request, Response, StatusCode, header};
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::db::Db;
 use crate::error::Error;
@@ -91,6 +92,72 @@ pub fn site_styles(db: State<'_, Db>, id: i64) -> Result<String, Error> {
     let root = root_of(&existing_recent(&db, id)?);
     let sheets = list(&root).into_iter().filter(|f| f.ends_with(".css"));
     Ok(sheets.filter_map(|f| fs::read_to_string(root.join(f)).ok()).collect::<Vec<_>>().join("\n"))
+}
+
+fn text_file(page: &Path, path: &str) -> Result<PathBuf, Error> {
+    let file = library::resolve(&root_of(page), path)?;
+    if file.is_file() && library::is_site_file(&file) { Ok(file) } else { Err(Error::Missing) }
+}
+
+/// Another page or style sheet of the site, for changes that reach several files.
+#[tauri::command(async)]
+pub fn site_read(db: State<'_, Db>, id: i64, path: String) -> Result<String, Error> {
+    Ok(fs::read_to_string(text_file(&existing_recent(&db, id)?, &path)?)?)
+}
+
+/// Replaces a page or style sheet, if it still has the text it was read with.
+#[tauri::command(async)]
+pub fn site_write(db: State<'_, Db>, id: i64, path: String, before: String, content: String) -> Result<(), Error> {
+    replace(&text_file(&existing_recent(&db, id)?, &path)?, &before, &content)
+}
+
+fn replace(file: &Path, before: &str, content: &str) -> Result<(), Error> {
+    if fs::read_to_string(file)? != before {
+        return Err(Error::Conflict);
+    }
+    library::write_atomic(file, content.as_bytes())
+}
+
+/// Shows the folder of the site, ready to be dragged to a web host.
+#[tauri::command(async)]
+pub fn site_reveal(app: AppHandle, db: State<'_, Db>, id: i64) -> Result<(), Error> {
+    Ok(app.opener().reveal_item_in_dir(root_of(&existing_recent(&db, id)?))?)
+}
+
+/// Services that publish a folder without installing anything.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Host {
+    Netlify,
+    Cloudflare,
+}
+
+/// Opens the page of a service in the browser. Only these addresses, never one that comes from a site.
+#[tauri::command(async)]
+pub fn site_open_host(app: AppHandle, host: Host) -> Result<(), Error> {
+    let address = match host {
+        Host::Netlify => "https://app.netlify.com/drop",
+        Host::Cloudflare => "https://dash.cloudflare.com/?to=/:account/workers-and-pages",
+    };
+    Ok(app.opener().open_url(address, None::<&str>)?)
+}
+
+/// Copies fonts and example images into the site, without touching the ones that are there.
+#[tauri::command(async)]
+pub fn site_add_files(db: State<'_, Db>, id: i64, files: Vec<library::SiteFile>) -> Result<(), Error> {
+    let root = root_of(&existing_recent(&db, id)?);
+    for file in files {
+        let (folder, name) = file.path.split_once('/').unwrap_or_default();
+        if !["fuentes", "imagenes"].contains(&folder) || mime(Path::new(name)).is_none() || name.contains('/') {
+            return Err(Error::OutsideWorkspace);
+        }
+        fs::create_dir_all(root.join(folder))?;
+        let path = library::resolve(&root, &file.path)?;
+        if !path.exists() {
+            fs::write(path, file.content)?;
+        }
+    }
+    Ok(())
 }
 
 /// Adds a page next to the page `id`.
@@ -182,6 +249,30 @@ mod tests {
         assert!(index.ends_with("Mi web & más/index.html"));
         assert!(fs::read_to_string(&index).unwrap().contains("<title>Mi web &amp; más</title>"));
         assert_eq!(list(&root_of(&index)), ["index.html", "estilos.css"]);
+    }
+
+    #[test]
+    fn a_site_from_a_template_has_its_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = |path: &str| library::SiteFile { path: path.into(), content: b"x".to_vec() };
+        let files = [file("index.html"), file("fuentes/lora.woff")];
+        let index = library::create_site(tmp.path(), "Mi bar", &files).unwrap();
+        assert!(index.ends_with("Mi bar/index.html") && index.is_file());
+        assert!(tmp.path().join("Mi bar/fuentes/lora.woff").is_file());
+        assert!(matches!(library::create_site(tmp.path(), "Mi bar", &files), Err(Error::AlreadyExists)));
+        assert!(matches!(library::create_site(tmp.path(), "Otro", &[file("../x.html")]), Err(Error::OutsideWorkspace)));
+        assert!(!tmp.path().join("Otro").exists());
+    }
+
+    #[test]
+    fn a_file_changed_by_another_program_is_not_replaced() {
+        let (_tmp, _db, index) = site();
+        let css = text_file(&index, "estilos.css").unwrap();
+        let before = fs::read_to_string(&css).unwrap();
+        replace(&css, &before, "a{}").unwrap();
+        assert!(matches!(replace(&css, &before, "b{}"), Err(Error::Conflict)));
+        assert_eq!(fs::read_to_string(&css).unwrap(), "a{}");
+        assert!(text_file(&index, "../estilos.css").is_err());
     }
 
     #[test]

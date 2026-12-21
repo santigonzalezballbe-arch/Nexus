@@ -88,6 +88,28 @@ pub fn create_item(dir: &Path, kind: NewItemKind, name: &str) -> Result<PathBuf,
     Ok(path)
 }
 
+#[derive(Deserialize)]
+pub struct SiteFile {
+    /// Relative to the site, with `/`.
+    pub path: String,
+    pub content: Vec<u8>,
+}
+
+/// Creates a site with some files, and returns the path of its first page.
+pub fn create_site(dir: &Path, name: &str, files: &[SiteFile]) -> Result<PathBuf, Error> {
+    let inside = |f: &SiteFile| Path::new(&f.path).components().all(|c| matches!(c, Component::Normal(_)));
+    if !files.iter().all(inside) {
+        return Err(Error::OutsideWorkspace);
+    }
+    let root = create_item(dir, NewItemKind::Folder, name)?;
+    for file in files {
+        let path = root.join(&file.path);
+        fs::create_dir_all(path.parent().unwrap_or(&root))?;
+        fs::write(path, &file.content)?;
+    }
+    Ok(root.join("index.html"))
+}
+
 /// Turns a name into one that works in web addresses: "Mi página" becomes "mi-pagina".
 fn slug(name: &str) -> String {
     let name = name.to_lowercase();

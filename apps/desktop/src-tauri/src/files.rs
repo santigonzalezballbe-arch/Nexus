@@ -141,6 +141,19 @@ pub fn create_item(
     remember(&db, &path)
 }
 
+/// Creates a site from a template.
+#[tauri::command(async)]
+pub fn create_site(
+    app: AppHandle,
+    db: State<'_, Db>,
+    at: Location,
+    name: String,
+    files: Vec<library::SiteFile>,
+) -> Result<RecentItem, Error> {
+    let path = library::create_site(&resolve(&app, &db, &at)?, &name, &files)?;
+    remember(&db, &path)
+}
+
 /// Creates a document in the library for an imported file, numbering its name if it is taken.
 #[tauri::command(async)]
 pub fn create_copy(app: AppHandle, db: State<'_, Db>, kind: NewItemKind, name: String) -> Result<RecentItem, Error> {

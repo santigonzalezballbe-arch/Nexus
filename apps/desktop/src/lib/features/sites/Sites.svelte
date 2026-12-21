@@ -12,9 +12,11 @@
   import LayoutTemplate from "@lucide/svelte/icons/layout-template";
   import Link from "@lucide/svelte/icons/link";
   import Monitor from "@lucide/svelte/icons/monitor";
+  import Palette from "@lucide/svelte/icons/palette";
   import Plus from "@lucide/svelte/icons/plus";
   import Redo2 from "@lucide/svelte/icons/redo-2";
   import Smartphone from "@lucide/svelte/icons/smartphone";
+  import Rocket from "@lucide/svelte/icons/rocket";
   import Tablet from "@lucide/svelte/icons/tablet";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import { Assistant } from "$lib/ai/assistant.svelte";
@@ -23,29 +25,47 @@
   import CircleButton from "$lib/ai/CircleButton.svelte";
   import CircleOverlay from "$lib/ai/CircleOverlay.svelte";
   import Button from "$lib/design-system/Button.svelte";
-  import Menu from "$lib/design-system/Menu.svelte";
-  import { toastError } from "$lib/design-system/toast.svelte";
+  import { toast, toastError } from "$lib/design-system/toast.svelte";
   import ToolButton from "$lib/design-system/ToolButton.svelte";
   import EditorFrame from "$lib/documents/EditorFrame.svelte";
   import { pickImage } from "$lib/documents/images";
   import type { DocumentSession } from "$lib/documents/session.svelte";
-  import { displayName, openRecent, revealRecent } from "$lib/ipc";
+  import { displayName, openRecent } from "$lib/ipc";
   import { openItem } from "$lib/open";
   import { shellKeys } from "$lib/shell/shell.svelte";
-  import NameDialog from "$lib/shell/NameDialog.svelte";
   import * as api from "./api";
+  import { art, artFile, artIn } from "./art";
   import { pick } from "./circle";
   import CodeEditor from "./CodeEditor.svelte";
+  import { fillContact, hasSampleContact, type Contact } from "./contact";
+  import ContactDialog from "./ContactDialog.svelte";
+  import { lettersFiles, type Letters } from "./design";
+  import DesignPanel from "./DesignPanel.svelte";
+  import { fontFiles } from "./gallery";
   import Inspector from "./Inspector.svelte";
-  import { blocks, cleanHtml, elementsOf, ID, newPage, parse, preview, sectionOf, serialize, textBlock, usesInternet } from "./page";
+  import NewPageDialog from "./NewPageDialog.svelte";
+  import {
+    addToMenu, cleanHtml, elementsOf, ID, inSite, mainStyles, newPage, parse, preview, sectionOf, serialize, stylesheetOf, textBlock, usesInternet,
+  } from "./page";
+  import PublishDialog from "./PublishDialog.svelte";
+  import SectionPicker from "./SectionPicker.svelte";
+  import type { Block } from "./sections";
+  import { PARTS, ROOT, withParts } from "./stylesheet";
+  import { hasSampleImage, tasks, type Task } from "./todo";
 
   let { session }: { session: DocumentSession } = $props();
   const { id } = untrack(() => session.item);
   const isPage = !untrack(() => session.item.name).toLowerCase().endsWith(".css");
 
   let source = $state.raw(untrack(() => session.content));
-  let past = $state.raw<string[]>([]);
-  let future = $state.raw<string[]>([]);
+  /** Style sheet of the site that this page uses. The code of a page can have none. */
+  let css = $state.raw<string | null>(null);
+  interface Step {
+    source: string;
+    css: string | null;
+  }
+  let past = $state.raw<Step[]>([]);
+  let future = $state.raw<Step[]>([]);
   /** The page as a document. Visual edits change it in place, and then its source. */
   let page = $state.raw(parse(untrack(() => source)));
   let revision = $state(0);
@@ -55,33 +75,82 @@
   let shown = $state.raw<HTMLElement | null>(null);
   /** Element of the preview whose text is being typed. */
   let writing = $state.raw<HTMLElement | null>(null);
-  let adding = $state(false);
+  let dialog = $state<"section" | "page" | "contact" | "publish" | null>(null);
+  let designing = $state(false);
 
   untrack(() => (session.serialize = () => source));
   const online = $derived(revision >= 0 && usesInternet(page));
 
   onMount(() => {
-    api.siteInfo(id).then((s) => (site = s), toastError);
+    api
+      .siteInfo(id)
+      // The preview needs to know which style sheet it shows.
+      .then((s) => loadStyles(s).catch(toastError).then(() => (site = s)))
+      .catch(toastError);
   });
+  const current = $derived(site && site.folder + session.item.name);
+  const pages = $derived(site?.files.filter((f) => !f.toLowerCase().endsWith(".css")) ?? []);
+
+  // ---- Style sheet
+
+  /** Its address, as the page has it, and its path in the site. */
+  let sheet: { href: string; path: string } | null = null;
+  /** Text that the file has now. The changes are written one after another. */
+  let written = "";
+  let writes = Promise.resolve();
+  let version = 0;
+
+  async function loadStyles({ folder, files }: api.Site) {
+    const from = folder + session.item.name;
+    const href = isPage ? mainStyles(page, from) : null;
+    const path = href && inSite(href, from);
+    if (!path || !files.includes(path)) return;
+    css = written = await api.readFile(id, path);
+    sheet = { href, path };
+  }
+  function saveStyles(next: string) {
+    writes = writes.then(async () => {
+      if (!sheet || next === written) return;
+      try {
+        await api.writeFile(id, sheet.path, written, next);
+        written = next;
+      } catch (e) {
+        toastError(e);
+        // Another program changed it, so its version wins.
+        css = written = await api.readFile(id, sheet.path).catch(() => written);
+      }
+      version++;
+      render();
+    });
+  }
 
   // ---- Changes
 
   let group = { key: "", at: 0 };
   /** Changes with the same key in a row, such as typing, are undone together. */
-  function setSource(next: string, key = "") {
-    if (next === source) return;
+  function setSource(next: string, key = "", nextCss = css) {
+    if (next === source && nextCss === css) return;
     const now = Date.now();
-    if (!key || key !== group.key || now - group.at > 1500) past = [...past.slice(-99), source];
+    if (!key || key !== group.key || now - group.at > 1500) past = [...past.slice(-99), { source, css }];
     group = { key, at: now };
     future = [];
-    source = next;
-    session.changed();
+    show({ source: next, css: nextCss });
+  }
+  function show(step: Step) {
+    if (step.source !== source) {
+      source = step.source;
+      session.changed();
+    }
+    if (step.css !== null && step.css !== css) {
+      css = step.css;
+      saveStyles(css);
+    }
   }
   /** Changes the page with a function, and shows it. */
-  function change(edit: () => void, key?: string) {
+  function change(edit: () => void, key?: string, nextCss?: string | null) {
     finishWriting();
     edit();
-    setSource(serialize(page), key);
+    setSource(serialize(page), key, nextCss);
     render();
   }
   function travel(back: boolean) {
@@ -89,11 +158,10 @@
     const [from, to] = back ? [past, future] : [future, past];
     const next = from.at(-1);
     if (next === undefined) return;
-    if (back) [past, future] = [from.slice(0, -1), [...to, source]];
-    else [future, past] = [from.slice(0, -1), [...to, source]];
+    if (back) [past, future] = [from.slice(0, -1), [...to, { source, css }]];
+    else [future, past] = [from.slice(0, -1), [...to, { source, css }]];
     group = { key: "", at: 0 };
-    source = next;
-    session.changed();
+    show(next);
     reload();
   }
   /** Reads the page again after its source changed on its own. */
@@ -136,8 +204,14 @@
     const nextHead = [copy.documentElement.cloneNode(false), ...copy.querySelectorAll("head link, head style")]
       .map((e) => (e as Element).outerHTML)
       .join();
+    // Its address changes with the style sheet, so the preview loads it again.
+    const styles = sheet && stylesheetOf(copy, sheet.href);
+    const address = `${sheet?.href}?${version}`;
+    styles?.setAttribute("href", address);
+    styles?.setAttribute("data-nexus-styles", "");
     const live = frame.contentDocument;
     if (nextHead === head && live?.body) {
+      if (styles) swapStyles(live, address);
       const { scrollX, scrollY } = frame.contentWindow!;
       live.body.replaceWith(live.importNode(copy.body, true));
       frame.contentWindow!.scrollTo(scrollX, scrollY);
@@ -146,6 +220,19 @@
       head = nextHead;
       frame.srcdoc = `<!DOCTYPE html>${copy.documentElement.outerHTML}`;
     }
+  }
+  /** Loads the style sheet before removing the old one, so the page never shows without it. */
+  function swapStyles(live: Document, address: string) {
+    const old = [...live.querySelectorAll("[data-nexus-styles]")];
+    const last = old.at(-1);
+    if (!last || last.getAttribute("href") === address) return;
+    const next = last.cloneNode() as HTMLLinkElement;
+    next.setAttribute("href", address);
+    next.onload = () => {
+      old.forEach((e) => e.remove());
+      revision++;
+    };
+    last.after(next);
   }
   function findShown() {
     shown = frame?.contentDocument?.querySelector<HTMLElement>("[data-nexus-selected]") ?? null;
@@ -198,9 +285,11 @@
     e.preventDefault();
     const element = e.target as Element;
     if (writing?.contains(element)) return;
-    select(original(element));
+    // A drawing is one thing, not its lines.
+    select(original(element.closest("svg") ?? element));
   }
   function ondblclick(e: MouseEvent) {
+    if ((e.target as Element).matches("img")) return void insertImage(true).catch(toastError);
     const block = textBlock(e.target as Element);
     if (block && block !== writing) write(original(block));
   }
@@ -253,37 +342,77 @@
     const { top, height } = shown.getBoundingClientRect();
     if (top < 0 || top + height > view.innerHeight) view.scrollBy(0, top - Math.max(0, (view.innerHeight - height) / 2));
   }
-  function insert(html: string) {
-    let added: HTMLElement | null = null;
+  function insert(html: string, nextCss?: string | null) {
     change(() => {
       const holder = page.createElement("div");
       holder.innerHTML = html;
-      added = holder.firstElementChild as HTMLElement;
-      if (target) sectionOf(target).after("\n", added);
-      else (page.querySelector("main") ?? page.body).append(added, "\n");
+      const added = holder.firstElementChild as HTMLElement;
+      const main = page.querySelector("main") ?? page.body;
+      const near = target && sectionOf(target);
+      if (near?.matches("body > header") && main !== page.body) main.prepend("\n", added);
+      else if (near && main.contains(near)) near.after("\n", added);
+      else main.append(added, "\n");
       target = added;
-    });
+    }, "", nextCss);
     reveal();
+  }
+  const up = $derived("../".repeat((current?.split("/").length ?? 1) - 1));
+  const encode = (text: string) => Array.from(new TextEncoder().encode(text));
+  /** Copies the example pictures that some sections have. */
+  const addArt = (html: string) => {
+    const scenes = artIn(html);
+    return scenes.length ? api.addFiles(id, scenes.map((scene) => ({ path: artFile(scene), content: encode(art(scene)) }))) : null;
+  };
+  const place = (html: string) => html.replaceAll('src="imagenes/', `src="${up}imagenes/`);
+  async function addSection({ html }: Block) {
+    dialog = null;
+    await addArt(html);
+    if (css === null && !page.getElementById("nexus-secciones")) {
+      const style = page.createElement("style");
+      style.id = "nexus-secciones";
+      style.textContent = ROOT + PARTS;
+      page.head.append(style, "\n");
+    }
+    insert(place(html), css === null ? null : withParts(css));
+  }
+  /** Look of this site, for the examples of sections. */
+  const exampleHead = () => {
+    const link = sheet && `<link rel="stylesheet" href="${encodeURI(sheet.href)}?${version}">`;
+    const missing = css === null ? ROOT + PARTS : withParts(css) === css ? "" : PARTS;
+    return `<base href="${api.baseUrl(id, site!)}">${link ?? ""}<style>${missing}</style>`;
+  };
+  async function setDesign(next: string, fonts?: Letters) {
+    const files = fonts ? await fontFiles(lettersFiles(fonts)) : [];
+    if (files.length) await api.addFiles(id, files);
+    finishWriting();
+    setSource(source, "", next);
   }
   async function insertImage(replace: boolean) {
     const file = await pickImage();
     if (!file) return;
     const src = await api.addImage(id, file);
     const element = target;
-    if (replace && element) return change(() => element.setAttribute("src", src));
+    if (replace && element) {
+      return change(() => {
+        // The example pictures have the colors of the site behind, and a photo does not need them.
+        if (hasSampleImage(element)) {
+          element.classList.remove("ilustracion");
+          if (!element.className) element.removeAttribute("class");
+          if (element.getAttribute("alt") === "Describe la imagen") element.setAttribute("alt", "");
+        }
+        element.setAttribute("src", src);
+      });
+    }
     const alt = file.name.replace(/\.[^.]*$/, "").replaceAll(/["<&]/g, "");
     insert(`<section>\n<img src="${src}" alt="${alt}">\n</section>`);
   }
-  function move(by: 1 | -1) {
-    const other = by < 0 ? target?.previousElementSibling : target?.nextElementSibling;
-    if (!target || !other) return;
-    const element = target;
+  function move(element: HTMLElement, by: 1 | -1) {
+    const other = by < 0 ? element.previousElementSibling : element.nextElementSibling;
+    if (!other) return;
     change(() => (by < 0 ? other.before(element, "\n") : other.after("\n", element)));
     reveal();
   }
-  function duplicate() {
-    const element = target;
-    if (!element) return;
+  function duplicate(element: HTMLElement) {
     change(() => {
       const copy = element.cloneNode(true) as HTMLElement;
       // An id must be unique in the page.
@@ -291,14 +420,102 @@
       element.after("\n", copy);
       target = copy;
     });
+    reveal();
   }
-  function remove() {
-    const element = target;
-    if (!element) return;
+  function remove(element: HTMLElement) {
     change(() => {
       element.remove();
       target = null;
     });
+  }
+  function replace(element: HTMLElement, html: string) {
+    change(() => {
+      const holder = page.createElement("div");
+      holder.innerHTML = html;
+      target = holder.firstElementChild as HTMLElement;
+      element.replaceWith(target);
+    });
+  }
+
+  // ---- The whole site
+
+  /** Changes the other pages with a function from their text to the new one, and offers to undo it. */
+  async function changeOthers(edit: (html: string, path: string) => string): Promise<{ path: string; before: string; after: string }[]> {
+    const changed = [];
+    for (const path of pages) {
+      if (path === current) continue;
+      const before = await api.readFile(id, path);
+      const after = edit(before, path);
+      if (after === before) continue;
+      await api.writeFile(id, path, before, after);
+      changed.push({ path, before, after });
+    }
+    return changed;
+  }
+  function tell(message: string, changed: Awaited<ReturnType<typeof changeOthers>>) {
+    const undo = async () => {
+      for (const { path, before, after } of changed) await api.writeFile(id, path, after, before);
+      toast("Las otras páginas están como antes");
+    };
+    toast(message, changed.length ? { label: "Deshacer en las otras páginas", run: () => undo().catch(toastError) } : undefined);
+  }
+  /** Relative addresses are only the same in pages of the same folder. */
+  const isBeside = (path: string) => path.startsWith(site!.folder) && !path.slice(site!.folder.length).includes("/");
+
+  async function share(part: HTMLElement) {
+    const { localName, outerHTML } = part;
+    const changed = await changeOthers((html, path) => {
+      const other = parse(html);
+      const same = other.querySelector(`body > ${localName}`);
+      if (!isBeside(path) || !same || same.outerHTML === outerHTML) return html;
+      same.outerHTML = outerHTML;
+      return serialize(other);
+    });
+    const what = localName === "header" ? "La cabecera" : "El pie";
+    tell(changed.length ? `${what} ya es igual en todas las páginas` : `${what} ya era igual en todas las páginas`, changed);
+  }
+  async function setContact(contact: Contact) {
+    dialog = null;
+    finishWriting();
+    setSource(fillContact(source, contact));
+    reload();
+    tell("Tus datos ya están en la web", await changeOthers((html) => fillContact(html, contact)));
+  }
+  async function createPage(name: string, html: string, inMenu: boolean) {
+    await addArt(html);
+    if (html && css !== null) setSource(source, "", withParts(css));
+    const added = await api.addPage(id, name, newPage(page, name, place(html)));
+    if (inMenu) {
+      change(() => addToMenu(page, name, added.name));
+      await changeOthers((text, path) => {
+        const other = parse(text);
+        return isBeside(path) && addToMenu(other, name, added.name) ? serialize(other) : text;
+      });
+      // The new page is not in the list yet, and it was made before the link.
+      const path = site!.folder + added.name;
+      const before = await api.readFile(id, path);
+      const own = parse(before);
+      if (addToMenu(own, name, added.name)) await api.writeFile(id, path, before, serialize(own));
+    }
+    dialog = null;
+    await openItem(added);
+  }
+
+  // ---- What is left to do
+
+  const left = $derived(revision >= 0 && current && !code ? tasks(page, current, site!.files) : []);
+  const pending = () =>
+    Promise.all(
+      pages.map(async (file) => ({
+        file,
+        count: file === current ? left.length : tasks(parse(await api.readFile(id, file)), file, site!.files).length,
+      })),
+    );
+  function goTo({ element }: Task) {
+    if (!element) return document.querySelector<HTMLElement>("aside .about")?.focus();
+    select(element);
+    reveal();
+    if (!element.matches("a, img")) write(element);
   }
 
   // ---- Circle and edit
@@ -360,10 +577,10 @@
     // The code editor has its own undo, and fields use these keys.
     if (code || at.closest?.("input, textarea, select, dialog, [popover]")) return;
     const action = mod
-      ? { z: () => travel(!e.shiftKey), y: () => travel(false), d: duplicate }[key]
+      ? { z: () => travel(!e.shiftKey), y: () => travel(false), d: () => target && duplicate(target) }[key]
       : e.altKey
-        ? { arrowup: () => move(-1), arrowdown: () => move(1) }[key]
-        : { delete: remove, backspace: remove, escape: () => select(target?.parentElement ?? null) }[key];
+        ? { arrowup: () => target && move(target, -1), arrowdown: () => target && move(target, 1) }[key]
+        : { delete: () => target && remove(target), backspace: () => target && remove(target), escape: () => select(target?.parentElement ?? null) }[key];
     if (!action) return;
     e.preventDefault();
     action();
@@ -371,7 +588,6 @@
 
   // ---- Files
 
-  const current = $derived(site && site.folder + session.item.name);
   const open = (path: string) => api.openFile(id, path).then(openItem).catch(toastError);
   /** Other programs read the file, so it must be up to date. */
   async function openInBrowser() {
@@ -385,10 +601,11 @@
 <EditorFrame {session} home="/sites" title={current && current !== "index.html" ? `${displayName({ ...session.item, name: "index.html" })} / ${session.item.name}` : displayName(session.item)}>
   {#snippet actions()}
     {#if !code}<CircleButton active={!!assistant} onclick={toggleCircle} />{/if}
-    <Button onclick={() => revealRecent(id).catch(toastError)} title="Mostrar la carpeta del sitio, para subirla a tu alojamiento web">
-      <FolderOpen size={15} />Carpeta
+    <Button icon onclick={() => api.revealSite(id).catch(toastError)} aria-label="Mostrar la carpeta del sitio" title="Mostrar la carpeta del sitio">
+      <FolderOpen size={15} />
     </Button>
-    {#if isPage}<Button onclick={openInBrowser}><Globe size={15} />Abrir en el navegador</Button>{/if}
+    {#if isPage}<Button onclick={openInBrowser}><Globe size={15} />Abrir en el navegador</Button>
+      <Button variant="primary" onclick={() => (dialog = "publish")} disabled={!site}><Rocket size={15} />Publicar</Button>{/if}
   {/snippet}
 
   <div class="toolbar" role="toolbar" aria-label="Herramientas" inert={!!assistant}>
@@ -401,9 +618,8 @@
     {/if}
     {#if !code}
       <i></i>
-      <Menu label="Añadir sección" items={blocks.map(({ label, html }) => ({ label, onselect: () => insert(html) }))}>
-        {#snippet trigger()}<LayoutTemplate size={16} />Añadir{/snippet}
-      </Menu>
+      <Button variant="ghost" onclick={() => (dialog = "section")} disabled={!site}><LayoutTemplate size={16} />Añadir sección</Button>
+      <Button variant="ghost" aria-pressed={designing} onclick={() => (designing = !designing)} disabled={css === null}><Palette size={16} />Estilo</Button>
       <ToolButton label="Imagen" icon={ImageIcon} onclick={() => insertImage(false).catch(toastError)} />
       {#if writing}
         <i></i>
@@ -426,7 +642,7 @@
           <span>{file === "index.html" ? "Inicio" : file}</span>
         </button>
       {/each}
-      {#if isPage}<button onclick={() => (adding = true)}><Plus size={15} /><span>Nueva página</span></button>{/if}
+      {#if isPage}<button onclick={() => (dialog = "page")}><Plus size={15} /><span>Nueva página</span></button>{/if}
     </nav>
     {#if code}
       <CodeEditor language={isPage ? "html" : "css"} value={source} onchange={(text) => setSource(text, "code")} />
@@ -447,33 +663,39 @@
         {/if}
       </div>
       {#if assistant}<AssistantPanel {assistant} onclose={toggleCircle} />
+      {:else if designing && css !== null}<DesignPanel {css} onchange={(next, fonts) => setDesign(next, fonts).catch(toastError)} onclose={() => (designing = false)} />
       {:else}<Inspector
         {page}
         {target}
         {shown}
         {revision}
+        from={current ?? ""}
+        files={site?.files ?? []}
+        tasks={left}
+        sampleContact={hasSampleContact(source)}
         onselect={select}
         onchange={change}
         onmove={move}
         onduplicate={duplicate}
         ondelete={remove}
+        onreplace={replace}
+        ontask={goTo}
+        oncontact={() => (dialog = "contact")}
+        onshare={(part) => share(part).catch(toastError)}
         onreplaceimage={() => insertImage(true).catch(toastError)}
       />{/if}
     {/if}
   </div>
 </EditorFrame>
 
-{#if adding}
-  <NameDialog
-    title="Nueva página"
-    hint="Empieza con la cabecera y el pie de esta."
-    onsubmit={async (name) => {
-      const added = await api.addPage(id, name, newPage(page, name.trim()));
-      adding = false;
-      await openItem(added);
-    }}
-    onclose={() => (adding = false)}
-  />
+{#if dialog === "section"}
+  <SectionPicker head={exampleHead()} onpick={(block) => addSection(block).catch(toastError)} onclose={() => (dialog = null)} />
+{:else if dialog === "page"}
+  <NewPageDialog menu={!!page.querySelector("header nav")} onsubmit={createPage} onclose={() => (dialog = null)} />
+{:else if dialog === "contact"}
+  <ContactDialog onsubmit={(contact) => setContact(contact).catch(toastError)} onclose={() => (dialog = null)} />
+{:else if dialog === "publish"}
+  <PublishDialog {id} pending={pending()} onopen={(file) => (file === current ? (dialog = null) : open(file))} onclose={() => (dialog = null)} />
 {/if}
 
 <style>

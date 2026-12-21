@@ -171,6 +171,16 @@ export async function launch({ env = {} } = {}) {
       call("POST", "/actions", {
         actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }],
       }),
+    /** Chooses an option of a list by its value. */
+    choose: async (css, value) =>
+      app.run(
+        (e, value) => {
+          e.value = value;
+          e.dispatchEvent(new Event("change", { bubbles: true }));
+        },
+        { [ELEMENT]: await app.see(css) },
+        value,
+      ),
     /** Center of an element, for `drag`. */
     async center(css, text) {
       const id = await app.see(css, text);

@@ -33,10 +33,18 @@ export const palette: Swatch[][] = [
   [{ value: "#1b1c1f", label: "Negro" }, ...hues.map((h) => ({ value: mix(h.base, "#000000", 0.42), label: `${h.name} oscuro` }))],
 ];
 
+/** How bright a color looks, from 0 to 1. */
+function brightness(color: string): number {
+  const [r, g, b] = channels(color).map((n) => (n / 255) ** 2.2);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
 /** Black or white, whichever reads better on a color. */
-export function inkOn(background: string): string {
-  const [r, g, b] = channels(background).map((n) => (n / 255) ** 2.2);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? "#1b1c1f" : "#ffffff";
+export const inkOn = (background: string) => (brightness(background) > 0.3 ? "#1b1c1f" : "#ffffff");
+
+/** Difference between two colors, from 1 to 21. Small text needs 4.5 to be easy to read. */
+export function contrast(a: string, b: string): number {
+  const [dark, light] = [brightness(a), brightness(b)].sort((x, y) => x - y);
+  return (light + 0.05) / (dark + 0.05);
 }
 
 /** Reads "#abc", "aabbcc" or "rgb(1, 2, 3)" as "#rrggbb". Null if it is not a color. */

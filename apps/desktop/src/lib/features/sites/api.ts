@@ -1,5 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import type { RecentItem } from "$lib/ipc";
+import type { Location, RecentItem } from "$lib/ipc";
 
 export interface Site {
   /** Folder of the page inside the site, with "/" at the end, or empty. */
@@ -7,6 +7,23 @@ export interface Site {
   /** Pages and style sheets, relative to the site. */
   files: string[];
 }
+
+export interface SiteFile {
+  /** Relative to the site. */
+  path: string;
+  content: number[];
+}
+export const createSite = (at: Location, name: string, files: SiteFile[]) => invoke<RecentItem>("create_site", { at, name, files });
+/** Copies fonts and example images into the site, without touching the ones that are there. */
+export const addFiles = (id: number, files: SiteFile[]) => invoke<void>("site_add_files", { id, files });
+export const readFile = (id: number, path: string) => invoke<string>("site_read", { id, path });
+/** Fails if the file no longer has the text `before`. */
+export const writeFile = (id: number, path: string, before: string, content: string) =>
+  invoke<void>("site_write", { id, path, before, content });
+
+/** Shows the folder of the site in the file manager. */
+export const revealSite = (id: number) => invoke<void>("site_reveal", { id });
+export const openHost = (host: "netlify" | "cloudflare") => invoke<void>("site_open_host", { host });
 
 export const siteInfo = (id: number) => invoke<Site>("site_info", { id });
 /** The style sheets of the site, one after another. */
