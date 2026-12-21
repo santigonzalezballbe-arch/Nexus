@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type ContextItem = { label: string; keys?: string; onselect: () => void; disabled?: boolean } | "-";
+  export type ContextItem = { label: string; keys?: string; onselect: () => void; disabled?: boolean; strong?: boolean } | "-";
   export interface ContextMenuState {
     x: number;
     y: number;
@@ -75,6 +75,7 @@
             role="menuitem"
             tabindex="-1"
             disabled={item.disabled}
+            class={{ strong: item.strong }}
             onclick={() => {
               menu = null;
               // Once the focus is back in the editor.
@@ -90,6 +91,9 @@
 {/if}
 
 <style>
+  .strong {
+    font-weight: 650;
+  }
   div {
     position: fixed;
     inset: auto;

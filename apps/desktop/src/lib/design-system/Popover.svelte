@@ -8,7 +8,8 @@
     trigger: Snippet;
     children: Snippet<[close: () => void]>;
     role?: "menu" | "dialog";
-    icon?: boolean;
+    /** The trigger only holds an icon. A small one goes next to another button. */
+    icon?: boolean | "small";
     variant?: "ghost" | "secondary";
     disabled?: boolean;
     onkeydown?: (e: KeyboardEvent, panel: HTMLElement) => void;

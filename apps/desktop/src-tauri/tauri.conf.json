@@ -28,7 +28,7 @@
         "img-src": "'self' data: blob: nxsite: http://nxsite.localhost",
         "font-src": "'self' data: nxsite: http://nxsite.localhost",
         "media-src": "'self' data: nxsite: http://nxsite.localhost",
-        "connect-src": "ipc: http://ipc.localhost"
+        "connect-src": "'self' ipc: http://ipc.localhost"
       },
       "dangerousDisableAssetCspModification": ["style-src"]
     }

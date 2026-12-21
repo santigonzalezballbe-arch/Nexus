@@ -4,12 +4,12 @@
   interface Props extends HTMLButtonAttributes {
     variant?: "primary" | "secondary" | "ghost";
     /** Square button holding only an icon. Pass aria-label too. */
-    icon?: boolean;
+    icon?: boolean | "small";
   }
   let { variant = "secondary", icon = false, type = "button", children, ...rest }: Props = $props();
 </script>
 
-<button {type} class={[variant, { icon }]} {...rest}>{@render children?.()}</button>
+<button {type} class={[variant, { icon, small: icon === "small" }]} {...rest}>{@render children?.()}</button>
 
 <style>
   button {
@@ -30,6 +30,11 @@
   .icon {
     width: var(--control-height);
     padding: 0;
+  }
+  .small {
+    width: 18px;
+    height: 30px;
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
   }
   .primary {
     background: var(--primary);

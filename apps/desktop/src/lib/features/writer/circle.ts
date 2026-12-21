@@ -22,7 +22,7 @@ export const proposals = () =>
 const names: Record<string, string> = {
   paragraph: "Párrafo", heading: "Título", table: "Tabla", image: "Imagen", bulletList: "Lista",
   orderedList: "Lista numerada", taskList: "Lista de tareas", blockquote: "Cita", codeBlock: "Bloque de código",
-  horizontalRule: "Línea", pageBreak: "Salto de página",
+  horizontalRule: "Línea", pageBreak: "Salto de página", callout: "Cuadro", toc: "Índice",
 };
 
 /** Text around the selection that goes with it. */
@@ -49,7 +49,7 @@ function toContent(html: string, images: Map<string, string>, schema: Schema): F
     else image.remove();
   }
   // An empty answer deletes the selection.
-  if (!body.textContent?.trim() && !body.querySelector("img, table, hr, [data-page-break]")) return Fragment.empty;
+  if (!body.textContent?.trim() && !body.querySelector("img, table, hr, [data-page-break], [data-toc]")) return Fragment.empty;
   return Reader.fromSchema(schema).parse(body).content;
 }
 

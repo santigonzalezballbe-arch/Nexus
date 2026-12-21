@@ -1,11 +1,11 @@
 import type { JSONContent } from "@tiptap/core";
-import type { ITableBordersOptions, Paragraph as ParagraphType, ParagraphChild, Table as TableType } from "docx";
+import type { ITableBordersOptions, Paragraph as ParagraphType, ParagraphChild, Table as TableType, TableOfContents as TocType } from "docx";
 import { inkOn, mix } from "$lib/colors";
 import { loadImages } from "./images";
-import { fonts } from "./marks";
+import { fontOf, INDENT, styleOf, type TextStyle } from "./marks";
 import type { PageSetup } from "./schema";
 
-type Block = ParagraphType | TableType;
+type Block = ParagraphType | TableType | TocType;
 /** What the lists and quotes around a block say about its paragraphs. */
 interface Context {
   list?: { reference: string; level: number; instance: number };
@@ -13,6 +13,9 @@ interface Context {
   bold?: boolean;
   color?: string;
   quote?: boolean;
+  style?: TextStyle;
+  /** Background of the paragraphs. */
+  fill?: string;
   /** Goes before the text of the first paragraph. */
   lead?: ParagraphChild;
 }
@@ -28,9 +31,10 @@ const bytes = (dataUrl: string) => Uint8Array.from(atob(dataUrl.slice(dataUrl.in
 export async function toDocx(doc: JSONContent, title: string, setup: PageSetup): Promise<Uint8Array> {
   const {
     AlignmentType, BorderStyle, CheckBox, Document, ExternalHyperlink, Footer, Header, HeadingLevel, ImageRun, LevelFormat, LineRuleType,
-    Packer, PageBreak, PageNumber, PageOrientation, Paragraph, ShadingType, Table, TableCell, TableLayoutType, TableRow,
-    TextRun, VerticalAlign, WidthType,
+    Packer, PageBreak, PageNumber, PageOrientation, Paragraph, ShadingType, Table, TableCell, TableLayoutType, TableOfContents,
+    TableRow, TextRun, VerticalAlign, WidthType,
   } = await import("docx");
+  const { estimatePageNumbersWith } = await import("docx/layout");
   const images = await loadImages(doc);
   const [short, long] = sheets[setup.size].map((mm) => Math.round(mm * TWIPS_PER_MM));
   const margin = Math.round(setup.margin * TWIPS_PER_MM);
@@ -41,6 +45,11 @@ export async function toDocx(doc: JSONContent, title: string, setup: PageSetup):
   const none = { style: BorderStyle.NONE, size: 0, color: "auto" };
   /** Some programs cut tall images without it. */
   const lineRule = LineRuleType.AUTO;
+  /** Lines of the color of a box, to leave some space around its text. */
+  const frame = (fill: string) => {
+    const side = { style: BorderStyle.SINGLE, size: 4, color: hex(fill), space: 8 };
+    return { top: side, bottom: side, left: side, right: side };
+  };
   /** Each numbered list counts on its own. */
   let lists = 0;
 
@@ -49,21 +58,25 @@ export async function toDocx(doc: JSONContent, title: string, setup: PageSetup):
       if (child.type === "hardBreak") return new TextRun({ break: 1 });
       const marks = Object.fromEntries((child.marks ?? []).map((m) => [m.type, m.attrs ?? {}]));
       const { color, fontFamily, fontSize } = marks.textStyle ?? {};
-      const font = marks.code ? "Courier New" : fonts.find((f) => f.css && f.css === fontFamily)?.word;
-      const ink = color ?? (marks.link ? "#2a5fd0" : context.color);
+      const { style } = context;
+      const titles = style?.titles ? fontOf(setup.titles || setup.font).word : undefined;
+      const font = marks.code ? "Courier New" : fontFamily ? fontOf(fontFamily).word : titles;
+      const own = style?.color === "muted" ? "#5f6167" : style?.color === "accent" ? setup.accent : null;
+      const ink = color ?? (marks.link ? "#2a5fd0" : (own ?? context.color));
       const highlight = marks.highlight && (marks.highlight.color ?? "#fdf0b5");
       const run = new TextRun({
         text: child.text ?? "",
         // Left out, so that the style of a heading stays bold.
-        ...((marks.bold || context.bold) && { bold: true }),
-        italics: !!marks.italic,
+        ...((marks.bold || context.bold || style?.bold) && { bold: true }),
+        italics: !!marks.italic || !!style?.italic,
+        ...(style?.upper && { allCaps: true, characterSpacing: 14 }),
         strike: !!marks.strike,
         subScript: !!marks.subscript,
         superScript: !!marks.superscript,
         ...((marks.underline || marks.link) && { underline: {} }),
         ...(font && { font }),
         ...(ink && { color: hex(ink) }),
-        ...(fontSize && { size: Math.round(parseFloat(fontSize) * 1.5) }),
+        ...(fontSize ? { size: Math.round(parseFloat(fontSize) * 1.5) } : style && { size: Math.round(22 * style.size) }),
         ...((highlight || marks.code) && { shading: { type: ShadingType.CLEAR, fill: hex(highlight || "#f3f3f1") } }),
       });
       return marks.link ? new ExternalHyperlink({ link: marks.link.href, children: [run] }) : run;
@@ -71,16 +84,23 @@ export async function toDocx(doc: JSONContent, title: string, setup: PageSetup):
   }
 
   function paragraph(node: JSONContent, context: Context, extra: object = {}) {
-    const { textAlign, lineSpacing, level } = node.attrs ?? {};
+    const { textAlign, lineSpacing, level, look, indent = 0 } = node.attrs ?? {};
+    const style = styleOf(look);
+    const line = lineSpacing ?? style?.line;
+    const [above, below] = (style?.space ?? [0, 0]).map((n) => Math.round(n * (style?.size ?? 1) * 220));
+    const left = (context.indent ?? 0) + indent * INDENT * TWIPS_PER_PX;
     return new Paragraph({
-      children: [...(context.lead ? [context.lead, new TextRun(" ")] : []), ...runs(node, context)],
-      ...(node.type === "heading" && { heading: headings[level - 1] ?? headings[2] }),
-      ...(textAlign && { alignment: alignments[textAlign as keyof typeof alignments] }),
+      children: [...(context.lead ? [context.lead, new TextRun(" ")] : []), ...runs(node, { ...context, style, ...(context.fill && node.type === "heading" && { bold: true }) })],
+      // Inside a box, a heading is not a part of the document.
+      ...(node.type === "heading" && !context.fill && { heading: headings[level - 1] ?? headings[2] }),
+      ...((textAlign || style?.center) && { alignment: alignments[(textAlign ?? "center") as keyof typeof alignments] }),
       // 240 is single spacing in Word, which is close to 1.2 times the size of the text.
-      ...(lineSpacing && { spacing: { line: Math.round((lineSpacing / 1.2) * 240), lineRule } }),
+      ...(line && { spacing: { line: Math.round((line / 1.2) * 240), lineRule, ...(style && { before: above, after: below }) } }),
       ...(context.list && { numbering: context.list }),
-      ...(!context.list && context.indent && { indent: { left: context.indent } }),
+      ...(!context.list && left && { indent: { left, ...(context.fill && { right: context.indent }) } }),
+      ...(context.fill && { shading: { type: ShadingType.CLEAR, fill: hex(context.fill) } }),
       ...(context.quote && { border: { left: { style: BorderStyle.SINGLE, size: 12, color: "C9CBD0", space: 10 } } }),
+      ...(context.fill && { border: frame(context.fill) }),
       ...extra,
     });
   }
@@ -123,6 +143,13 @@ export async function toDocx(doc: JSONContent, title: string, setup: PageSetup):
         });
       case "blockquote":
         return blocks(node.content, { ...context, quote: true, color: "#5f6167", indent: (context.indent ?? 0) + 240 });
+      case "callout":
+        return [
+          ...blocks(node.content, { ...context, fill: attrs.color, color: inkOn(attrs.color), indent: 200 }),
+          new Paragraph({ spacing: { after: 0, line: 160, lineRule } }),
+        ];
+      case "toc":
+        return [new TableOfContents("Índice", { hyperlink: true, headingStyleRange: "1-3" })];
       case "codeBlock": {
         const lines = (node.content ?? []).map((c) => c.text ?? "").join("").split("\n");
         return [
@@ -142,7 +169,7 @@ export async function toDocx(doc: JSONContent, title: string, setup: PageSetup):
         const width = Math.min(pageWidth / TWIPS_PER_PX, attrs.width ?? image.width);
         const transformation = { width: Math.round(width), height: Math.round((width * image.height) / image.width) };
         const altText = { name: attrs.alt || "Imagen", description: attrs.alt ?? "" };
-        return [new Paragraph({ children: [new ImageRun({ type: image.src.startsWith("data:image/png") ? "png" : "jpg", data: bytes(image.src), transformation, altText })] })];
+        return [new Paragraph({ ...(attrs.align && { alignment: alignments[attrs.align as keyof typeof alignments] }), children: [new ImageRun({ type: image.src.startsWith("data:image/png") ? "png" : "jpg", data: bytes(image.src), transformation, altText })] })];
       }
       case "table":
         return [table(node), new Paragraph({ spacing: { after: 0, line: 160, lineRule } })];
@@ -205,17 +232,20 @@ export async function toDocx(doc: JSONContent, title: string, setup: PageSetup):
       style: { paragraph: { indent: { left: 720 * (level + 1), hanging: 360 } } },
     }));
   const heading = (size: number, before: number) => ({
-    run: { size, bold: true, color: "1B1C1F", font: "Calibri" },
+    run: { size, bold: true, color: hex(setup.accent ?? ink), font: fontOf(setup.titles || setup.font).word },
     paragraph: { spacing: { before, after: 120, line: 276, lineRule }, keepNext: true },
   });
+  const ink = setup.paper ? inkOn(setup.paper) : "#1b1c1f";
   const small = { size: 18, color: "5F6167" };
 
   const file = new Document({
     title,
     creator: "Nexus Writer",
+    pageNumbers: estimatePageNumbersWith({ guess: true }),
+    ...(setup.paper && { background: { color: hex(setup.paper) } }),
     styles: {
       default: {
-        document: { run: { font: "Calibri", size: 22 }, paragraph: { spacing: { after: 140, line: 320, lineRule } } },
+        document: { run: { font: fontOf(setup.font).word, size: 22, ...(setup.paper && { color: hex(ink) }) }, paragraph: { spacing: { after: 140, line: 320, lineRule } } },
         heading1: heading(44, 240),
         heading2: heading(33, 200),
         heading3: heading(27, 160),

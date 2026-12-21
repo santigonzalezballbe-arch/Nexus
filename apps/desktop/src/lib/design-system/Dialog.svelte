@@ -4,10 +4,12 @@
   interface Props {
     title: string;
     wide?: boolean;
+    /** A large one is for choosing among many things. */
+    size?: "large";
     onclose: () => void;
     children: Snippet;
   }
-  let { title, wide = false, onclose, children }: Props = $props();
+  let { title, wide = false, size, onclose, children }: Props = $props();
   const id = $props.id();
 
   // The native modal dialog provides the focus trap, Escape and focus restore.
@@ -17,7 +19,7 @@
   }
 </script>
 
-<dialog class={{ wide }} {@attach modal} {onclose} aria-labelledby={id}>
+<dialog class={{ wide, large: size === "large" }} {@attach modal} {onclose} aria-labelledby={id}>
   <h2 {id}>{title}</h2>
   {@render children()}
 </dialog>
@@ -35,6 +37,11 @@
   }
   .wide {
     width: min(820px, calc(100vw - 32px));
+  }
+  .large {
+    width: min(1080px, calc(100vw - 32px));
+    max-width: none;
+    max-height: calc(100vh - 24px);
   }
   dialog::backdrop {
     background: #0a0b0d66;

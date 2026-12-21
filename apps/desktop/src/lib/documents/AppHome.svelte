@@ -5,7 +5,7 @@
   import { toastError } from "$lib/design-system/toast.svelte";
   import * as ipc from "$lib/ipc";
   import { openItem } from "$lib/open";
-  import NameDialog from "$lib/shell/NameDialog.svelte";
+  import CreateDialog from "$lib/shell/CreateDialog.svelte";
   import Recents from "$lib/shell/Recents.svelte";
 
   interface Props {
@@ -57,11 +57,7 @@
 </div>
 
 {#if naming}
-  <NameDialog
-    title={create}
-    onsubmit={async (name) => openItem(await ipc.createItem(ipc.LIBRARY, kind, name))}
-    onclose={() => (naming = false)}
-  />
+  <CreateDialog creation={{ kind, title: create }} onclose={() => (naming = false)} />
 {/if}
 
 <style>

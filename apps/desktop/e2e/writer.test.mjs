@@ -20,11 +20,8 @@ test("writes, formats and autosaves a document", async () => {
   await app.see(".tiptap");
   await app.click(".tiptap");
 
-  await app.run(() => {
-    const s = document.querySelector("select[aria-label=Estilo]");
-    s.value = "h1";
-    s.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  await app.click(".toolbar button", "Estilo del texto");
+  await app.click("[popover] button", "Título 1");
   await app.type("Ventas de 2027");
   await app.press("Enter");
   await app.press("Control", "b");
@@ -72,6 +69,97 @@ test("finds and replaces", async () => {
   await app.see(".tiptap h1", "Compras de 2027");
   await app.press("Escape");
   await app.gone(".find");
+});
+
+const colorOf = (word) =>
+  app.run((word) => {
+    const span = [...document.querySelectorAll(".tiptap *")].filter((e) => e.textContent.includes(word)).at(-1);
+    return getComputedStyle(span).color;
+  }, word);
+
+test("colors text: selected, the word with the cursor, and what comes next", async () => {
+  await app.doubleClick(".tiptap strong", "Fuerte");
+  // The bar over the selection has the color at hand.
+  await app.click("[aria-label='Formato del texto seleccionado'] button", "Color del texto: usar este color");
+  await eventually(async () => assert.equal(await colorOf("Fuerte"), "rgb(192, 57, 43)"));
+  // With the cursor inside a word, all of it.
+  await app.press("Control", "End");
+  await app.press("ArrowLeft");
+  await app.click(".toolbar button[title='Color del texto']");
+  await app.click("[popover] button[aria-label=Azul]");
+  await eventually(async () => assert.equal(await colorOf("Final"), "rgb(42, 95, 208)"));
+  await app.press("Control", "End");
+  await app.type(" y ");
+  // The button now uses the last color.
+  await app.click(".toolbar button[title='Color del texto']");
+  await app.click("[popover] button[aria-label=Verde]");
+  await app.type("verde");
+  await eventually(() => {
+    const color = (word) => {
+      const run = [];
+      const visit = (n) => (n.text?.includes(word) && run.push(n), n.content?.forEach(visit));
+      visit(read());
+      return run[0].marks.find((m) => m.type === "textStyle").attrs.color;
+    };
+    assert.deepEqual([color("Fuerte"), color("Final"), color("verde")], ["#c0392b", "#2a5fd0", "#1f8a54"]);
+  });
+});
+
+test("uses text styles, any font, boxes and an index", async () => {
+  await app.press("Enter");
+  await app.click(".toolbar button", "Estilo del texto");
+  await app.click("[popover] button", "Frase destacada");
+  await app.type("Una idea");
+  await app.click(".toolbar button", "Tipo de letra");
+  await app.fill("[popover] .fonts input", "pacif");
+  await app.click("[popover] .font", "Pacifico");
+  await app.press("End");
+  await app.press("Enter");
+  await app.click("[role=tab]", "Insertar");
+  await app.click(".toolbar button", "Cuadro destacado");
+  await app.type("Ojo");
+  await app.click(".toolbar button", "Índice con los títulos");
+  await app.see(".tiptap [data-toc] a", "Compras de 2027");
+  await eventually(() => {
+    const doc = read();
+    assert.ok(doc.content.some((n) => n.attrs?.look === "pull" && text(n) === "Una idea"));
+    assert.equal(text(find(doc, "callout")), "Ojo");
+  });
+  // Fonts of the computer are in the list too.
+  await app.click("[role=tab]", "Inicio");
+  await app.click(".toolbar button", "Tipo de letra");
+  await app.see("[popover] h3", "De este ordenador");
+  await app.press("Escape");
+});
+
+test("finds spelling mistakes and corrects them, without a connection", async () => {
+  await app.click(".tiptap h1");
+  await app.press("Control", "End");
+  await app.press("Enter");
+  await app.type("Un viaje exelente a Zaragoza. ");
+  await app.see(".misspelled", "exelente");
+  await app.gone(".misspelled", "viaje");
+  await app.rightClick(".misspelled", "exelente");
+  await app.click("[role=menuitem]", "excelente");
+  await app.gone(".misspelled", "exelente");
+  await app.type("Nexusín ");
+  await app.rightClick(".misspelled", "Nexusín");
+  await app.click("[role=menuitem]", "Añadir al diccionario");
+  await app.gone(".misspelled", "Nexusín");
+  await app.click("[role=tab]", "Revisar");
+  await app.run(() => {
+    const s = document.querySelector("select[aria-label='Idioma del corrector']");
+    s.value = "en";
+    s.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await app.see(".misspelled", "viaje");
+  await app.run(() => {
+    const s = document.querySelector("select[aria-label='Idioma del corrector']");
+    s.value = "";
+    s.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await app.gone(".misspelled");
+  await app.click("[role=tab]", "Inicio");
 });
 
 const cells = () => find(read(), "table").content.map((row) => row.content.map(text));
@@ -154,4 +242,14 @@ test("renames from the title and embeds images", async () => {
   });
   await app.see(".tiptap img");
   await eventually(() => assert.match(readFileSync(`${app.library}/Memoria.nxdoc`, "utf8"), /data:image\/png/));
+});
+
+test("starts from a template", async () => {
+  await app.click("aside a", "Writer");
+  await app.click("header button", "Nuevo documento");
+  await app.click("dialog [role=radio]", "Factura");
+  await app.click("dialog button", "Crear");
+  await app.see(".tiptap p[data-look=title]", "Factura");
+  await app.see(".tiptap td", "100,00 €");
+  await eventually(() => assert.match(readFileSync(`${app.library}/Factura.nxdoc`, "utf8"), /"look":"subtitle"/));
 });

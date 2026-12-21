@@ -89,3 +89,15 @@ export const exportFile = (name: string, content: Uint8Array) =>
 
 export const backupDatabase = () => invoke<boolean>("backup_database");
 export const restoreDatabase = () => invoke<boolean>("restore_database");
+
+/** Families of the fonts installed on this computer. */
+export const systemFonts = () => invoke<string[]>("system_fonts");
+/** Name of one font of a family, or null if the family is not installed. */
+export const systemFontFace = (family: string, bold: boolean, italic: boolean) =>
+  invoke<string | null>("system_font_face", { family, bold, italic });
+export const readSystemFont = (name: string) => invoke<ArrayBuffer>("read_system_font", { name });
+
+/** The words that are not in the dictionary. */
+export const checkSpelling = (language: string, words: string[]) => invoke<string[]>("check_spelling", { language, words });
+export const suggestSpelling = (language: string, word: string) => invoke<string[]>("suggest_spelling", { language, word });
+export const learnWord = (word: string) => invoke<void>("learn_word", { word });

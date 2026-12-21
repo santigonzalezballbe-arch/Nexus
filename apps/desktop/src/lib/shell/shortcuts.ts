@@ -38,6 +38,8 @@ export const shortcuts: { title: string; href?: string; keys: Shortcut[] }[] = [
       ["Ctrl+Intro", "Salto de página"],
       ["Ctrl+F", "Buscar y reemplazar"],
       ["Ctrl+Espacio", "Quitar formato"],
+      ["Tab y Mayús+Tab", "Más o menos sangría, al principio de un párrafo"],
+      ["Ctrl++, Ctrl+- y Ctrl+0", "Ampliar o reducir la página"],
       ["Tab", "Siguiente celda de una tabla"],
     ],
   },

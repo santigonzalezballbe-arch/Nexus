@@ -39,6 +39,8 @@ percent-encoding = "2.3.2"
 keyring = "4"
 anthropic = { version = "0.4.0", default-features = false, features = ["reqwest", "rt-tokio", "rustls"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+spellbook = "0.4.2"
+fontdb = "0.24"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -48,6 +50,10 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Without this, reading a dictionary takes seconds in development.
+[profile.dev.package.spellbook]
+opt-level = 3
 
 [dev-dependencies]
 anthropic = { version = "0.4.0", default-features = false, features = ["test-util"] }

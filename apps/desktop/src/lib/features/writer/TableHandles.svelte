@@ -9,9 +9,11 @@
     revision: number;
     /** Element that the handles are placed in. */
     page: HTMLElement;
+    /** How much the page is enlarged. */
+    zoom: number;
     onmenu: (e: MouseEvent, axis: "row" | "column") => void;
   }
-  let { editor, revision, page, onmenu }: Props = $props();
+  let { editor, revision, page, zoom, onmenu }: Props = $props();
 
   interface Span {
     at: number;
@@ -25,10 +27,15 @@
     const wrapper = rect && (editor.view.nodeDOM(rect.tableStart - 1) as HTMLElement | null);
     const table = wrapper?.querySelector("table");
     if (!rect || !table) return void (place = null);
-    const origin = page.getBoundingClientRect();
-    const box = table.getBoundingClientRect();
+    // On screen, everything is as big as the zoom says. Inside the page, positions do not count it.
+    const rectOf = (e: Element) => {
+      const { left, top, width, height } = e.getBoundingClientRect();
+      return { left: left / zoom, top: top / zoom, width: width / zoom, height: height / zoom };
+    };
+    const origin = rectOf(page);
+    const box = rectOf(table);
     // Merged cells hide some edges, so columns are measured from <col> widths, which are always there.
-    const cols = [...table.querySelectorAll("colgroup > col")].map((c) => c.getBoundingClientRect().width);
+    const cols = [...table.querySelectorAll("colgroup > col")].map((c) => rectOf(c).width);
     const widths = cols.length === rect.map.width && cols.every(Boolean) ? cols : Array(rect.map.width).fill(box.width / rect.map.width);
     let x = 0;
     place = {
@@ -37,7 +44,7 @@
       w: box.width,
       h: box.height,
       rows: [...table.rows].map((row, i) => {
-        const { top, height } = row.getBoundingClientRect();
+        const { top, height } = rectOf(row);
         return { at: top - box.top, size: height, on: i >= rect.top && i < rect.bottom };
       }),
       cols: widths.map((size: number, i: number) => {
@@ -48,7 +55,7 @@
     };
   }
   $effect(() => {
-    void revision;
+    void [revision, zoom];
     measure();
   });
   const inside = $derived(!!place);

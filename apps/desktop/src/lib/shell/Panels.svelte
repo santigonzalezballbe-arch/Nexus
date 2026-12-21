@@ -8,13 +8,13 @@
   import Sun from "@lucide/svelte/icons/sun";
   import type { Component } from "svelte";
   import Dialog from "$lib/design-system/Dialog.svelte";
-  import { toast, toastError } from "$lib/design-system/toast.svelte";
+  import { toastError } from "$lib/design-system/toast.svelte";
   import * as ipc from "$lib/ipc";
   import { kinds } from "$lib/kinds";
   import { openItem } from "$lib/open";
   import { changeTheme } from "$lib/theme.svelte";
   import CommandPalette, { type Command } from "./CommandPalette.svelte";
-  import NameDialog from "./NameDialog.svelte";
+  import CreateDialog from "./CreateDialog.svelte";
   import { openFile, shell, shellKeys } from "./shell.svelte";
   import { keysHere, shortcuts } from "./shortcuts";
   import { creations, views } from "./views";
@@ -88,19 +88,7 @@
   </Dialog>
 {/if}
 
-{#if creating}
-  {const { kind, title } = $derived(creating)}
-  <NameDialog
-    {title}
-    onsubmit={async (name) => {
-      const item = await ipc.createItem(ipc.LIBRARY, kind, name);
-      creating = null;
-      if (item.native) await openItem(item);
-      else toast(`«${item.name}» creado`, { label: "Abrir", run: () => openItem(item).catch(toastError) });
-    }}
-    onclose={() => (creating = null)}
-  />
-{/if}
+{#if creating}<CreateDialog creation={creating} onclose={() => (creating = null)} />{/if}
 
 <style>
   .groups {

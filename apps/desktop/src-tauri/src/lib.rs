@@ -4,9 +4,11 @@ mod db;
 mod error;
 mod excel;
 mod files;
+mod fonts;
 mod library;
 mod sheets;
 mod sites;
+mod spelling;
 
 use db::Db;
 use error::Error;
@@ -107,6 +109,12 @@ pub fn run() {
             files::export_file,
             files::backup_database,
             files::restore_database,
+            fonts::system_fonts,
+            fonts::system_font_face,
+            fonts::read_system_font,
+            spelling::check_spelling,
+            spelling::suggest_spelling,
+            spelling::learn_word,
             ai::ai_connection,
             ai::ai_open_keys,
             ai::ai_connect,

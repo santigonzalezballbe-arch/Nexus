@@ -5,9 +5,10 @@
 </script>
 
 <script lang="ts">
-  import type { Component } from "svelte";
+  import { untrack, type Component } from "svelte";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Ban from "@lucide/svelte/icons/ban";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import Pipette from "@lucide/svelte/icons/pipette";
   import { fromHsv, palette, parseColor, toHsv, type Hsv, type Swatch } from "$lib/colors";
   import Button from "./Button.svelte";
@@ -23,8 +24,11 @@
     /** Colors of the document, shown first. */
     own?: Swatch[];
     disabled?: boolean;
+    /** Adds a button that uses this color, or the last one chosen, at once. */
+    quick?: string;
   }
-  let { label, icon: Icon, value, onchange, none, own = [], disabled }: Props = $props();
+  let { label, icon: Icon, value, onchange, none, own = [], disabled, quick }: Props = $props();
+  let last = $state(untrack(() => quick));
 
   /** The color being made, or null while choosing from the palette. */
   let custom = $state<Hsv | null>(null);
@@ -68,14 +72,29 @@
   ></button>
 {/snippet}
 
-<Popover {label} {disabled} icon>
+{#if last}
+  <button
+    type="button"
+    class="quick"
+    title="{label}: usar este color"
+    aria-label="{label}: usar este color"
+    {disabled}
+    onmousedown={(e) => e.preventDefault()}
+    onclick={() => onchange(last!)}
+  >
+    <span class="trigger"><Icon size={17} /><i style:background={last}></i></span>
+  </button>
+{/if}
+<Popover {label} {disabled} icon={last ? "small" : true}>
   {#snippet trigger()}
-    <span class="trigger"><Icon size={16} /><i style:background={value ?? "transparent"}></i></span>
+    {#if last}<ChevronDown size={13} />
+    {:else}<span class="trigger"><Icon size={16} /><i style:background={value ?? "transparent"}></i></span>{/if}
   {/snippet}
   {#snippet children(close)}
     {const pick = (color: string | null) => {
       close();
       custom = null;
+      if (last && color) last = color;
       onchange(color);
     }}
     <div class="panel">
@@ -160,6 +179,24 @@
     width: 16px;
     height: 3px;
     border-radius: 2px;
+  }
+  .quick {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-md) 0 0 var(--radius-md);
+    background: none;
+  }
+  .quick:hover:enabled {
+    background: var(--bg-hover);
+  }
+  .quick i {
+    width: 19px;
+    height: 5px;
   }
   .panel,
   form {

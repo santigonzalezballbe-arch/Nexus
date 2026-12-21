@@ -2,7 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { Content, ContentText, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
 import { inkOn, mix } from "$lib/colors";
 import { loadImages } from "./images";
-import { fonts } from "./marks";
+import { fontOf, INDENT, styleOf } from "./marks";
 import type { PageSetup } from "./schema";
 
 /** CSS pixels to points. */
@@ -19,12 +19,21 @@ export async function toPdf(doc: JSONContent, title: string, setup: PageSetup): 
   const margin = setup.margin * MM;
   const width = pages[setup.size][setup.landscape ? 1 : 0];
   const edge = { fontSize: 9, color: "#5f6167", margin: [margin, margin / 2 - 5, margin, 0] as [number, number, number, number] };
+  const ink = setup.paper ? inkOn(setup.paper) : undefined;
   return {
     info: { title },
     pageSize: setup.size,
     pageOrientation: setup.landscape ? "landscape" : "portrait",
     pageMargins: margin,
-    defaultStyle: { fontSize: 11, lineHeight: 1.35 },
+    defaultStyle: { fontSize: 11, lineHeight: 1.35, font: fontOf(setup.font).pdf, ...(ink && { color: ink }) },
+    styles: {
+      titles: { font: fontOf(setup.titles || setup.font).pdf },
+      accent: setup.accent ? { color: setup.accent } : {},
+      muted: { color: "#5f6167" },
+    },
+    background: setup.paper
+      ? (_page, { width: w, height: h }) => ({ canvas: [{ type: "rect", x: 0, y: 0, w, h, color: setup.paper! }] })
+      : undefined,
     header: setup.header ? { text: setup.header, ...edge } : undefined,
     footer: setup.numbers ? (page, count) => ({ text: `${page} / ${count}`, alignment: "center", ...edge }) : undefined,
     content: blocks(replaceImages(doc, images).content, width - 2 * margin),
@@ -36,24 +45,48 @@ const replaceImages = (node: JSONContent, images: Images): JSONContent =>
     ? { ...node, attrs: { ...node.attrs, src: images.get(node.attrs?.src)?.src ?? "" } }
     : { ...node, content: node.content?.map((n) => replaceImages(n, images)) };
 
+/** Space on the left of a paragraph. */
+const left = (attrs: JSONContent["attrs"]) => (attrs?.indent ?? 0) * INDENT * PT;
 /** The lines of the editor are 1.6 times the text high, and here 1.35 look the same. */
 const spacing = (attrs: JSONContent["attrs"]) => (attrs?.lineSpacing ? { lineHeight: (attrs.lineSpacing * 1.35) / 1.6 } : {});
 
-const blocks = (nodes: JSONContent[] = [], width: number): Content[] => nodes.map((n) => block(n, width));
+const blocks = (nodes: JSONContent[] = [], width: number, boxed = false): Content[] => nodes.map((n) => block(n, width, boxed));
 
-function block(node: JSONContent, width: number): Content {
+/** `boxed` is for what goes inside a box, which has its own color and is not in the index. */
+function block(node: JSONContent, width: number, boxed = false): Content {
   const { attrs = {} } = node;
   switch (node.type) {
-    case "paragraph":
-      return { text: inline(node), alignment: attrs.textAlign ?? "left", margin: [0, 0, 0, 7], ...spacing(attrs) };
+    case "paragraph": {
+      const style = styleOf(attrs.look);
+      if (style) {
+        const size = 11 * style.size;
+        const [above, below] = style.space.map((n) => n * size);
+        return {
+          // Capitals are part of how it looks, and the document keeps the text as it was written.
+          text: inline(style.upper ? upper(node) : node),
+          fontSize: size,
+          lineHeight: (style.line * 1.35) / 1.6,
+          style: [style.titles && "titles", style.color].filter((name) => !!name) as string[],
+          ...(style.bold && { bold: true }),
+          ...(style.italic && { italics: true }),
+          ...(style.upper && { characterSpacing: 0.7 }),
+          alignment: attrs.textAlign ?? (style.center ? "center" : "left"),
+          margin: [left(attrs), above, 0, below],
+          ...spacing(attrs),
+        };
+      }
+      return { text: inline(node), alignment: attrs.textAlign ?? "left", margin: [left(attrs), 0, 0, 7], ...spacing(attrs) };
+    }
     case "heading":
       return {
         text: inline(node),
+        style: boxed ? "titles" : ["titles", "accent"],
+        ...(!boxed && plain(node).trim() && { tocItem: true, tocMargin: [(attrs.level - 1) * 14, 0, 0, 2], tocStyle: {} }),
         alignment: attrs.textAlign ?? "left",
         fontSize: headingSizes[attrs.level] ?? 13.5,
         bold: true,
         lineHeight: 1.15,
-        margin: [0, 10, 0, 6],
+        margin: [left(attrs), boxed ? 0 : 10, 0, 6],
         headlineLevel: 1,
         ...spacing(attrs),
       };
@@ -74,6 +107,14 @@ function block(node: JSONContent, width: number): Content {
         },
         margin: [0, 0, 0, 7],
       };
+    case "callout":
+      return {
+        table: { widths: ["*"], body: [[{ stack: trimmed(blocks(node.content, width - 28, true)), fillColor: attrs.color, color: inkOn(attrs.color) }]] },
+        layout: { defaultBorder: false, paddingLeft: () => 14, paddingRight: () => 14, paddingTop: () => 10, paddingBottom: () => 10 },
+        margin: [0, 4, 0, 11],
+      };
+    case "toc":
+      return { toc: {}, margin: [0, 0, 0, 10] };
     case "codeBlock":
       return {
         table: {
@@ -90,7 +131,7 @@ function block(node: JSONContent, width: number): Content {
       };
     case "image":
       return attrs.src?.startsWith("data:image/")
-        ? { image: attrs.src, width: Math.min(width, (attrs.width ?? 480) * PT), margin: [0, 3, 0, 10] }
+        ? { image: attrs.src, width: Math.min(width, (attrs.width ?? 480) * PT), alignment: attrs.align ?? "left", margin: [0, 3, 0, 10] }
         : { text: attrs.alt ?? "" };
     case "pageBreak":
       return { text: "", pageBreak: "after" };
@@ -101,8 +142,19 @@ function block(node: JSONContent, width: number): Content {
   }
 }
 
+const upper = (node: JSONContent): JSONContent =>
+  node.text ? { ...node, text: node.text.toLocaleUpperCase("es") } : { ...node, content: node.content?.map(upper) };
+
 const items = (list: JSONContent, width: number): Content[] =>
   (list.content ?? []).map((item) => ({ stack: tight(blocks(item.content, width - 14)) }));
+
+/** Without the space below the last block, for boxes that have their own. */
+const trimmed = (content: Content[]) =>
+  content.map((c, i) => {
+    if (i < content.length - 1 || typeof c !== "object" || !("margin" in c) || !Array.isArray(c.margin)) return c;
+    const [x, y, right] = c.margin as number[];
+    return { ...c, margin: [x, y, right, 0] } as Content;
+  });
 
 /** List items sit closer together than paragraphs. */
 const tight = (content: Content[]) =>
@@ -203,8 +255,7 @@ function inline(node: JSONContent): Content[] {
       }
       if (type === "textStyle") {
         if (attrs.color) run.color = attrs.color;
-        const font = fonts.find((f) => f.css && f.css === attrs.fontFamily);
-        if (font) run.font = font.pdf;
+        if (attrs.fontFamily) run.font = fontOf(attrs.fontFamily).pdf;
         if (attrs.fontSize) run.fontSize = parseFloat(attrs.fontSize) * PT;
       }
     }

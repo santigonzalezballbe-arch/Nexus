@@ -33,6 +33,8 @@ pub enum Error {
     EventGone,
     #[error("La ruta de este archivo contiene caracteres no compatibles.")]
     UnsupportedPath,
+    #[error("No hay diccionario para ese idioma.")]
+    NoDictionary,
     #[error("Conecta antes una IA en Ajustes.")]
     AiNotConnected,
     #[error("El servicio no acepta esta clave. Cópiala otra vez de tu cuenta.")]

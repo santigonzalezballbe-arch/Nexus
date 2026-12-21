@@ -1,4 +1,6 @@
-import { tableCss } from "./table";
+import { fontFaces, readFont, toBase64, type Typeface } from "$lib/typefaces";
+import type { PageSetup } from "./schema";
+import { documentCss } from "./styles";
 
 /** Converts other formats to HTML that the editor can read. Word files need no network. */
 export async function toHtml(name: string, data: ArrayBuffer): Promise<string> {
@@ -19,25 +21,44 @@ export async function toHtml(name: string, data: ArrayBuffer): Promise<string> {
   throw new Error("Writer puede importar archivos .docx, .html, .txt y .md.");
 }
 
-export function toHtmlFile(title: string, body: string): string {
+/** A web page with everything it needs inside. `faces` are the rules for its fonts. */
+export function toHtmlFile(title: string, body: string, setup: PageSetup, faces = ""): string {
   const escaped = title.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   return `<!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escaped}</title>
-<style>
-body { max-width: 720px; margin: 48px auto; padding: 0 24px; font: 16px/1.6 system-ui, sans-serif; color: #1b1c1f }
-img { max-width: 100%; height: auto }
-${tableCss.trim()}
-blockquote { margin-left: 0; padding-left: 16px; border-left: 3px solid #c9cbd0; color: #5f6167 }
-ul[data-type="taskList"] { list-style: none; padding: 0 }
-ul[data-type="taskList"] li { display: flex; gap: 8px }
+<style>${faces && `\n${faces}`}${documentCss(setup)}
 </style>
 </head>
 <body>
-${body}
+${withToc(body)}
 </body>
 </html>
 `;
+}
+
+/** Fills the tables of contents, which the editor draws on its own, with links to the headings. */
+export function withToc(html: string): string {
+  if (!html.includes("data-toc")) return html;
+  const { body } = new DOMParser().parseFromString(html, "text/html");
+  const links = [...body.querySelectorAll("h1, h2, h3")].filter((h) => h.textContent?.trim() && !h.closest("[data-callout]")).map((heading, i) => {
+    heading.id ||= `titulo-${i + 1}`;
+    const link = document.createElement("a");
+    link.href = `#${heading.id}`;
+    link.dataset.level = heading.localName[1];
+    link.textContent = heading.textContent;
+    return link;
+  });
+  for (const toc of body.querySelectorAll("[data-toc]")) toc.replaceChildren(...links.map((l) => l.cloneNode(true)));
+  return body.innerHTML;
+}
+
+/** Bytes of a font as an address that needs no file. */
+export async function embedFonts(fonts: Typeface[]): Promise<string> {
+  const data = new Map<string, string>();
+  for (const { files } of fonts) for (const { file, url } of files) data.set(file, `data:font/woff;base64,${toBase64(await readFont(url))}`);
+  return fontFaces(fonts, (file) => data.get(file)!);
 }

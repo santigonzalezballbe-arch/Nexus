@@ -4,13 +4,13 @@
   import CalendarPlus from "@lucide/svelte/icons/calendar-plus";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
   import Button from "$lib/design-system/Button.svelte";
-  import { toast, toastError } from "$lib/design-system/toast.svelte";
+  import { toastError } from "$lib/design-system/toast.svelte";
   import { addDays, at, today } from "$lib/dates";
   import { listEvents, listTasks, type Occurrence, type Task } from "$lib/features/calendar/api";
   import * as ipc from "$lib/ipc";
   import { kinds } from "$lib/kinds";
   import { openItem } from "$lib/open";
-  import NameDialog from "$lib/shell/NameDialog.svelte";
+  import CreateDialog from "$lib/shell/CreateDialog.svelte";
   import Agenda from "$lib/shell/Agenda.svelte";
   import Recents from "$lib/shell/Recents.svelte";
   import { creations } from "$lib/shell/views";
@@ -44,14 +44,6 @@
 
   const open = (item: ipc.RecentItem) => run(openItem(item));
   const pick = () => run(ipc.pickFile().then((item) => item && openItem(item)));
-
-  async function create(kind: ipc.NewItemKind, name: string) {
-    const item = await ipc.createItem(ipc.LIBRARY, kind, name);
-    creating = null;
-    if (item.native) return openItem(item);
-    toast(`«${item.name}» creado`, { label: "Abrir", run: () => open(item) });
-    await load();
-  }
 
   onMount(() => {
     load().catch(toastError);
@@ -98,13 +90,7 @@
 </div>
 
 {#if creating}
-  {const { kind, title } = $derived(creating)}
-  <NameDialog
-    {title}
-    hint="Se guarda en {libraryDir}"
-    onsubmit={(name) => create(kind, name)}
-    onclose={() => (creating = null)}
-  />
+  <CreateDialog creation={creating} hint="Se guarda en {libraryDir}" oncreated={() => load().catch(toastError)} onclose={() => (creating = null)} />
 {/if}
 
 <style>
