@@ -1,7 +1,9 @@
 mod db;
 mod error;
+mod excel;
 mod files;
 mod library;
+mod sheets;
 
 use db::Db;
 use error::Error;
@@ -64,6 +66,7 @@ pub fn run() {
             let db = Db::open(&app.path().app_data_dir()?.join("nexus.db"))?;
             let theme = Theme::load(&db)?;
             app.manage(db);
+            app.manage(sheets::OpenSheet::default());
             app.manage(files::FolderWatcher::default());
             // Created here instead of by Tauri, so the page knows the theme before it paints.
             WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
@@ -76,6 +79,7 @@ pub fn run() {
             get_theme,
             set_theme,
             files::create_item,
+            files::create_copy,
             files::pick_file,
             files::list_recents,
             files::open_recent,
@@ -96,6 +100,14 @@ pub fn run() {
             files::export_file,
             files::backup_database,
             files::restore_database,
+            sheets::sheet_open,
+            sheets::sheet_serialize,
+            sheets::sheet_view,
+            sheets::sheet_table,
+            sheets::sheet_filter_options,
+            sheets::sheet_edit,
+            sheets::sheet_import,
+            sheets::sheet_to_excel,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

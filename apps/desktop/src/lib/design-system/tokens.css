@@ -75,6 +75,16 @@
   --app-calendar: light-dark(#b82f57, #f58aa8);
   --app-sites: light-dark(#0b7480, #58c2cf);
 
+  /* Chart series, in fixed order. Checked for color blindness on --bg in both themes. */
+  --series-1: light-dark(#257de0, #338ced);
+  --series-2: light-dark(#f47230, #e76624);
+  --series-3: light-dark(#00b894, #00a888);
+  --series-4: light-dark(#f2a600, #d28e05);
+  --series-5: light-dark(#ee7fac, #e24d8b);
+  --series-6: light-dark(#008a17, #0aac23);
+  --series-7: light-dark(#6a4ce2, #9887ef);
+  --series-8: light-dark(#ec4647, #eb6263);
+
   --shadow-overlay: 0 0 0 1px var(--border), 0 8px 28px light-dark(#1b1c1f26, #00000080);
 }
 :root[data-theme="light"] {

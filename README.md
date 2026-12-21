@@ -8,7 +8,7 @@ An offline-first desktop office suite: Writer, Sheets, Slides, Files, Calendar a
 
 ## Status
 
-Milestones 1 to 5 are done. The app opens on a dashboard with quick create and recent items. Files manages `Documents/Nexus Office` and any folder you add. Settings has the theme and backup and restore of `nexus.db`. Writer edits `.nxdoc` files (JSON) with autosave, imports `.docx`, `.html`, `.txt` and `.md`, and exports PDF and HTML.
+Milestones 1 to 6 are done. The app opens on a dashboard with quick create and recent items. Files manages `Documents/Nexus Office` and any folder you add. Settings has the theme and backup and restore of `nexus.db`. Writer edits `.nxdoc` files (JSON) with autosave, imports `.docx`, `.html`, `.txt` and `.md`, and exports PDF and HTML. Sheets edits `.nxsheet` files (JSON) with formulas (Spanish or English names), charts, filters and several sheets, imports `.xlsx`, `.ods` and `.csv`, and exports `.xlsx`.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -18,8 +18,8 @@ Milestones 1 to 5 are done. The app opens on a dashboard with quick create and r
 | 3 | Local database (workspaces, recents, metadata) | Done |
 | 4 | Nexus Files | Done |
 | 5 | Nexus Writer | Done |
-| 6 | Nexus Sheets (formula engine in Rust, Rattle twin on Linux) | Next |
-| 7 | Nexus Slides | |
+| 6 | Nexus Sheets (formula engine in Rust) | Done |
+| 7 | Nexus Slides | Next |
 | 8 | Nexus Calendar | |
 | 9 | Nexus Sites | |
 | 10 | Circle-to-edit with AI | |
@@ -27,20 +27,22 @@ Milestones 1 to 5 are done. The app opens on a dashboard with quick create and r
 ## Layout
 
 ```
+crates/nexus-core/     spreadsheet model and formula engine, no dependency on Tauri
 apps/desktop/          Tauri app
   src/                 Svelte 5 + TypeScript UI (SvelteKit, static SPA)
     lib/design-system/ tokens.css (colors, type, spacing) and base components
     lib/shell/         sidebar and dashboard parts
     lib/ipc.ts         typed wrappers around the Tauri commands
   src-tauri/src/       Rust backend: lib.rs (commands), db.rs (SQLite + migrations),
-                       library.rs (file operations), files.rs (their commands)
+                       library.rs (file operations), files.rs (their commands),
+                       sheets.rs (spreadsheet commands), excel.rs (.xlsx, .ods, .csv)
   e2e/                 tests that drive the real app window (Linux)
 docs/adr/              Architecture decision records
 ```
 
 The UI is in Spanish. Colors come only from `tokens.css`, where each is written once as `light-dark(light, dark)`. An app is linked from the sidebar only once it works.
 
-Folders for later milestones (`crates/nexus-core`, `rattle/`, `protocol/`) are added when their milestone starts.
+Folders for later milestones (`rattle/`, `protocol/`) are added when their milestone starts.
 
 ## Develop
 
@@ -57,7 +59,7 @@ Then:
 cd apps/desktop
 npm ci
 npm run check                     # Svelte + TypeScript type check
-(cd src-tauri && cargo test)      # Rust tests
+(cd src-tauri && cargo test --workspace) # Rust tests
 xvfb-run npm run e2e              # end-to-end tests (Linux; needs webkit2gtk-driver and xvfb)
 npm run tauri dev                 # run the app with hot reload
 npm run tauri build               # release build + installers

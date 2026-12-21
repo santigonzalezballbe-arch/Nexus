@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { eventually, launch } from "./driver.mjs";
 
 let app;
-before(async () => (app = await launch({ port: 4501 })));
+before(async () => (app = await launch()));
 after(() => app?.quit());
 
 const theme = () => document.documentElement.dataset.theme;

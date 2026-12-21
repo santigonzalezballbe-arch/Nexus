@@ -4,6 +4,7 @@ import { openRecent, type ItemKind, type RecentItem } from "./ipc";
 /** Route of the app that edits each native kind of file. */
 const editors: Partial<Record<ItemKind, string>> = {
   document: "/writer",
+  sheet: "/sheets",
 };
 
 /** Opens a file in its Nexus app, or in the system's default app if there is none. */

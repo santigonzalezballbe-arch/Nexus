@@ -141,6 +141,12 @@ pub fn create_item(
     remember(&db, &path)
 }
 
+/// Creates a document in the library for an imported file, numbering its name if it is taken.
+#[tauri::command(async)]
+pub fn create_copy(app: AppHandle, db: State<'_, Db>, kind: NewItemKind, name: String) -> Result<RecentItem, Error> {
+    remember(&db, &library::create_unique(&library_dir(&app)?, kind, &name)?)
+}
+
 /// Lets the user pick any file. Returns nothing if they cancel.
 #[tauri::command(async)]
 pub fn pick_file(

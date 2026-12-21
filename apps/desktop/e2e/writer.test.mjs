@@ -5,7 +5,7 @@ import { after, before, test } from "node:test";
 import { eventually, launch } from "./driver.mjs";
 
 let app;
-before(async () => (app = await launch({ port: 4502 })));
+before(async () => (app = await launch()));
 after(() => app?.quit());
 
 const read = () => JSON.parse(readFileSync(`${app.library}/Informe.nxdoc`, "utf8")).content;

@@ -47,6 +47,8 @@ export const setTheme = (theme: Theme) => invoke<void>("set_theme", { theme });
 
 export const createItem = (at: Location, kind: NewItemKind, name: string) =>
   invoke<RecentItem>("create_item", { at, kind, name });
+/** Creates a document in the library, numbering its name if it is taken. */
+export const createCopy = (kind: NewItemKind, name: string) => invoke<RecentItem>("create_copy", { kind, name });
 /** Shows the system file picker. Resolves to null if the user cancels. */
 export const pickFile = () => invoke<RecentItem | null>("pick_file");
 

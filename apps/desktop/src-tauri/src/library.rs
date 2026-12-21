@@ -72,6 +72,18 @@ pub fn create_item(dir: &Path, kind: NewItemKind, name: &str) -> Result<PathBuf,
     Ok(path)
 }
 
+/// Like `create_item`, but adds a number to the name if it is taken.
+pub fn create_unique(dir: &Path, kind: NewItemKind, name: &str) -> Result<PathBuf, Error> {
+    let numbered = (2..1000).map(|n| format!("{name} {n}"));
+    for candidate in std::iter::once(name.to_owned()).chain(numbered) {
+        match create_item(dir, kind, &candidate) {
+            Err(Error::AlreadyExists) => {}
+            result => return result,
+        }
+    }
+    Err(Error::AlreadyExists)
+}
+
 fn with_extension(name: &str, ext: &str) -> String {
     if name.to_lowercase().ends_with(ext) { name.to_owned() } else { format!("{name}{ext}") }
 }
@@ -191,6 +203,8 @@ mod tests {
         let path = create_item(tmp.path(), NewItemKind::Document, "a").unwrap();
         fs::write(&path, "contenido").unwrap();
         let again = create_item(tmp.path(), NewItemKind::Document, "a");
+        let other = create_unique(tmp.path(), NewItemKind::Document, "a").unwrap();
+        assert_eq!(other, tmp.path().join("a 2.nxdoc"));
         assert!(matches!(again, Err(Error::AlreadyExists)));
         assert_eq!(fs::read_to_string(&path).unwrap(), "contenido");
     }

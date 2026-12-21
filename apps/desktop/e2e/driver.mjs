@@ -1,6 +1,8 @@
 // Drives the real app window through WebKitWebDriver (Linux only), with its own empty home folder.
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -9,7 +11,17 @@ const binary = new URL("../src-tauri/target/debug/nexus-office", import.meta.url
 const keys = { Enter: "\uE007", Escape: "\uE00C", Control: "\uE009", Shift: "\uE008", Tab: "\uE004", Backspace: "\uE003", Delete: "\uE017", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015", F2: "\uE032", F5: "\uE035", End: "\uE010", Home: "\uE011" };
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 
-export async function launch({ port = 4500, env = {} } = {}) {
+async function freePort() {
+  const server = createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address();
+  server.close();
+  await once(server, "close");
+  return port;
+}
+
+export async function launch({ env = {} } = {}) {
+  const port = await freePort();
   const home = mkdtempSync(join(tmpdir(), "nexus-e2e-"));
   const documents = join(home, "Documentos");
   for (const dir of ["bin", ".config", "Documentos/Nexus Office"]) mkdirSync(join(home, dir), { recursive: true });
@@ -31,6 +43,8 @@ export async function launch({ port = 4500, env = {} } = {}) {
       ...env,
     },
   });
+
+  process.once("exit", () => driver.kill());
 
   let session = "";
   async function call(method, path, body) {
@@ -95,7 +109,7 @@ export async function launch({ port = 4500, env = {} } = {}) {
           [...document.querySelectorAll(css)].find(
             (e) =>
               e.getClientRects().length &&
-              [e.innerText, e.ariaLabel, e.title, e.value].some((t) => String(t ?? "").includes(text)),
+              [e.innerText ?? e.textContent, e.ariaLabel, e.title, e.value].some((t) => String(t ?? "").replaceAll("\u00a0", " ").includes(text)),
           ),
         css,
         text,

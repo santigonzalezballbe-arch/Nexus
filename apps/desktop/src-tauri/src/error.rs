@@ -23,6 +23,10 @@ pub enum Error {
     Conflict,
     #[error("Este archivo no es una copia de seguridad válida de Nexus Office.")]
     InvalidBackup,
+    #[error("No se pudo leer este archivo: el formato no es compatible.")]
+    UnsupportedFile,
+    #[error("No se pudo crear el archivo de Excel: {0}")]
+    Excel(#[from] rust_xlsxwriter::XlsxError),
     #[error("La ruta de este archivo contiene caracteres no compatibles.")]
     UnsupportedPath,
 }
