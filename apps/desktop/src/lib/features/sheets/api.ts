@@ -114,6 +114,15 @@ export const view = (sheet: number, range: Range) => invoke<Cell[]>("sheet_view"
 export const table = (sheet: number, range: Range) => invoke<Value[][]>("sheet_table", { sheet, range });
 export const filterOptions = (sheet: number, range: Range, col: number) =>
   invoke<string[]>("sheet_filter_options", { sheet, range, col });
+export interface Built {
+  content: string;
+  /** The first sheet, its cells in the range that was asked for, and the data of its charts. */
+  sheet: SheetInfo;
+  cells: Cell[];
+  tables: Value[][][];
+}
+/** Makes a workbook without touching the open one. */
+export const buildBook = (edits: Edit[], shown: Range) => invoke<Built>("sheet_build", { edits, shown });
 export const editBook = (edit: Edit) => invoke<Book>("sheet_edit", { edit });
 export const importSheet = () => invoke<RecentItem | null>("sheet_import");
 export const toExcel = async () => new Uint8Array(await invoke<number[]>("sheet_to_excel"));

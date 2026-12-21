@@ -89,6 +89,20 @@ ${box("#fde0cb", "<p><strong>Para aceptarlo</strong>, responde a este documento 
 <p>Firma y fecha:</p>`,
   },
   {
+    id: "cover",
+    label: "Con portada e índice",
+    group: "Trabajo",
+    name: "Documento",
+    setup: page({ font: "", titles: font("Montserrat"), accent: "#0f7f8c", numbers: true, header: "Título del documento" }),
+    html: `<p></p><p></p><p></p>${box("#d2eef0", `<p></p>${p("label", "Nombre de la empresa o del equipo")}${p("title", "Título del documento")}${p("subtitle", "Una línea que explique de qué trata")}<p></p>`)}<p></p>
+${table([["Autor", "Nombre y apellidos"], ["Fecha", "1 de enero de 2027"], ["Versión", "1.0"]], 'data-borders="rows"', false)}
+<div data-page-break></div>${p("title", "Índice")}<div data-toc></div><div data-page-break></div>
+<h1>Introducción</h1>${p("lead", "Resume en dos frases qué se va a encontrar quien lea este documento.")}<p>Explica el motivo del documento y a quién va dirigido.</p><h2>Objetivo</h2><p>Qué quieres conseguir.</p><h2>Alcance</h2><p>Qué queda dentro, y qué queda fuera.</p>
+<h1>Contenido</h1><h2>Primer apartado</h2><p>Escribe aquí. El índice se actualiza solo cuando cambias los títulos.</p>${table([["Concepto", "Descripción", "Responsable"], ["Primero", "Qué es", "Nombre"], ["Segundo", "Qué es", "Nombre"], ["Tercero", "Qué es", "Nombre"]], 'data-borders="rows" data-striped data-color="#0f7f8c"')}
+<h2>Segundo apartado</h2>${list(["Una idea importante.", "Otra idea importante."])}${box("#fdf0b5", "<p><strong>Importante:</strong> usa un cuadro como este para lo que nadie debe pasar por alto.</p>")}
+<h1>Conclusiones</h1><p>Qué se ha decidido y cuál es el siguiente paso.</p>`,
+  },
+  {
     id: "report",
     label: "Informe",
     group: "Trabajo",

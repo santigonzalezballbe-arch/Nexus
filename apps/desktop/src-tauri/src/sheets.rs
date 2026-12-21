@@ -213,6 +213,28 @@ fn apply(e: &mut Editor, edit: Edit) -> bool {
     }
 }
 
+/// The beginning of a workbook that is not open, for the previews of the templates.
+#[derive(Serialize)]
+pub struct Built {
+    content: String,
+    sheet: SheetInfo,
+    cells: Vec<CellView>,
+    /// Data of each chart of the first sheet.
+    tables: Vec<Vec<Vec<Value>>>,
+}
+
+/// Makes a workbook from edits, without touching the open one.
+#[tauri::command(async)]
+pub fn sheet_build(edits: Vec<Edit>, shown: Range) -> Result<Built, Error> {
+    let mut editor = Editor::new(Workbook::new(), now);
+    for edit in edits {
+        apply(&mut editor, edit);
+    }
+    let sheet = info(&editor, false).sheets.swap_remove(0);
+    let tables = sheet.charts.iter().map(|c| editor.table(0, c.range)).collect();
+    Ok(Built { content: serialize(editor.book().clone())?, cells: editor.view(0, shown), tables, sheet })
+}
+
 /// Lets the user pick an Excel, OpenDocument or CSV file and makes a .nxsheet copy in the library.
 #[tauri::command(async)]
 pub fn sheet_import(

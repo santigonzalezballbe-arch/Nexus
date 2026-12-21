@@ -151,6 +151,7 @@ pub fn run() {
             sheets::sheet_filter_options,
             sheets::sheet_edge,
             sheets::sheet_edit,
+            sheets::sheet_build,
             sheets::sheet_import,
             sheets::sheet_to_excel,
         ])

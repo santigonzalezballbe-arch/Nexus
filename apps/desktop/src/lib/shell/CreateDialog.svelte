@@ -61,7 +61,8 @@
   <Dialog {title} size="large" {onclose}>
     <form onsubmit={submit}>
       <div class="templates">
-        {#await loading then { templates, preview, width, ratio }}
+        {#await loading then gallery}
+          {const { templates } = gallery}
           {#each [...new Set(templates.map((t) => t.group))] as group (group)}
             <section>
               <h3>{group}</h3>
@@ -70,11 +71,17 @@
                   <button
                     type="button"
                     role="radio"
+                    aria-label={template.label}
                     aria-checked={template.id === chosen}
                     onclick={() => choose(template.id, template.name)}
                     ondblclick={(e) => name.trim() && e.currentTarget.form?.requestSubmit()}
                   >
-                    <PageThumb html={preview(template.id)} {width} {ratio} />
+                    {#if "thumb" in gallery}
+                      {const Thumb = gallery.thumb}
+                      <Thumb id={template.id} />
+                    {:else}
+                      <PageThumb html={gallery.preview(template.id)} width={gallery.width} ratio={gallery.ratio} />
+                    {/if}
                     <span>{template.label}</span>
                   </button>
                 {/each}

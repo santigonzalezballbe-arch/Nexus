@@ -765,6 +765,9 @@
     border-right: 1px solid var(--border);
     overflow-y: auto;
   }
+  .thumbnails > :global(*) {
+    flex: none;
+  }
   ol {
     display: grid;
     gap: 10px;
