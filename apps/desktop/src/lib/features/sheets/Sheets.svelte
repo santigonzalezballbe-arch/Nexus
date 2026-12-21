@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import AlignCenter from "@lucide/svelte/icons/align-center";
   import AlignLeft from "@lucide/svelte/icons/align-left";
   import AlignRight from "@lucide/svelte/icons/align-right";
@@ -143,6 +143,8 @@
       if (scroll.y + scroll.height > (extent.rows - 20) * ROW_HEIGHT) extent.rows = Math.min(MAX_ROWS, extent.rows + 200);
       if (scroll.x + scroll.width > geometry.x(extent.cols) - 200) extent.cols = Math.min(MAX_COLS, extent.cols + 10);
     };
+    // WebKitGTK does not always send the first notification.
+    untrack(measure);
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     element.addEventListener("scroll", measure, { passive: true });
@@ -456,7 +458,15 @@
 
   async function newChart() {
     const range = await region();
-    chart = { id: 0, kind: "column", title: "", range, x: scroll.x + 80, y: scroll.y + 60, width: 460, height: 280 };
+    const [width, height] = [460, 280];
+    let x = scroll.x + 80;
+    let y = scroll.y + 60;
+    // Beside the data or below it, if there it can be seen whole.
+    const right = geometry!.x(range.right + 1) + 24;
+    const below = geometry!.y(range.bottom + 1) + 24;
+    if (right + width <= scroll.x + scroll.width) x = right;
+    else if (below + height <= scroll.y + scroll.height) y = below;
+    chart = { id: 0, kind: "column", title: "", range, x, y, width, height };
   }
 
   const title = $derived(session.item.name.replace(/\.nxsheet$/, ""));
