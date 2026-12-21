@@ -40,7 +40,6 @@ export function pick(frame: HTMLElement, path: Point[], { deck, slide, title, on
   ];
 
   let proposal: Element[] = [];
-  let marked = ids;
   /** The slide with the proposal where the first of the replaced elements was. */
   const result = () => slide.elements.flatMap((e) => (e === picked[0] ? proposal : picked.includes(e) ? [] : [e]));
   return {
@@ -48,7 +47,7 @@ export function pick(frame: HTMLElement, path: Point[], { deck, slide, title, on
     label: picked.length === 1 ? nameOf(picked[0]) : `${picked.length} elementos`,
     selection: JSON.stringify(picked.map(describe)),
     context: context.filter(Boolean).join("\n\n"),
-    boxes: () => marked.flatMap((id) => domOf(id)?.getBoundingClientRect() ?? []),
+    boxes: () => ids.flatMap((id) => domOf(id)?.getBoundingClientRect() ?? []),
     show(content) {
       if (!Array.isArray(content)) throw new Error("La respuesta de la IA no encaja en la diapositiva. Prueba otra vez.");
       const used = new Set<string>();
@@ -58,18 +57,11 @@ export function pick(frame: HTMLElement, path: Point[], { deck, slide, title, on
         // The answer does not have every value, such as the source of an image.
         return readElement({ ...original, ...answer }).map((e) => ({ ...e, id: original?.id ?? newId() }));
       });
-      marked = proposal.map((e) => e.id);
       onshow(result());
       return proposal.map(textOf).filter(Boolean).join(" ");
     },
-    hide() {
-      marked = ids;
-      onshow(null);
-    },
-    compare(original) {
-      marked = original ? ids : proposal.map((e) => e.id);
-      onshow(original ? null : result());
-    },
+    hide: () => onshow(null),
+    compare: (original) => onshow(original ? null : result()),
     accept() {
       onshow(null);
       onaccept(result());

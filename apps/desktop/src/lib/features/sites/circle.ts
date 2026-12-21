@@ -120,10 +120,9 @@ export function pick(path: Point[], { page, frame, styles, onshow, onaccept, one
     context: context.filter(Boolean).join("\n\n"),
     boxes: () => {
       const now = elementsOf(page);
-      return current.flatMap((node) => {
-        const at = now.indexOf(node as HTMLElement);
-        const e = at >= 0 && frame.contentDocument?.querySelector(`[${ID}="${at}"]`);
-        return e ? [place(e.getBoundingClientRect())] : [];
+      return picked.flatMap((e) => {
+        const drawn = frame.contentDocument?.querySelector(`[${ID}="${now.indexOf(e)}"]`);
+        return drawn ? [place(drawn.getBoundingClientRect())] : [];
       });
     },
     show(content) {

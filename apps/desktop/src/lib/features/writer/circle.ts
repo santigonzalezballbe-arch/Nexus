@@ -90,13 +90,12 @@ export function pick(editor: Editor, title: string, path: Point[], onedit: (from
 
   const draw = (decorations: Decoration[]) => view.dispatch(view.state.tr.setMeta(key, DecorationSet.create(view.state.doc, decorations)));
   let proposal = Fragment.empty;
-  let shown = false;
   return {
     app: "writer",
     label: picked.length === 1 ? (names[picked[0].node.type.name] ?? "Bloque") : `${picked.length} bloques`,
     selection: html,
     context: context.filter(Boolean).join("\n\n"),
-    boxes: () => (shown ? [] : picked.map(({ from }) => (view.nodeDOM(from) as Element).getBoundingClientRect())),
+    boxes: () => picked.map(({ from }) => (view.nodeDOM(from) as Element).getBoundingClientRect()),
     show(content) {
       proposal = toContent(String(content), images, schema);
       const added = document.createElement("div");
@@ -106,14 +105,10 @@ export function pick(editor: Editor, title: string, path: Point[], onedit: (from
         ...picked.map(({ node, from }) => Decoration.node(from, from + node.nodeSize, { class: "replaced" })),
         ...(proposal.size ? [Decoration.widget(to, added, { side: 1 })] : []),
       ]);
-      shown = true;
       added.scrollIntoView({ block: "nearest" });
       return proposal.textBetween(0, proposal.size, " ");
     },
-    hide() {
-      shown = false;
-      draw([]);
-    },
+    hide: () => draw([]),
     accept() {
       const { tr } = view.state;
       if (proposal.size) tr.replaceWith(from, to, proposal);

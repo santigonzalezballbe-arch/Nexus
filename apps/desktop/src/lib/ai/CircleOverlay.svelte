@@ -30,7 +30,7 @@
   }
   $effect(() => {
     // What is marked can move when any of these change.
-    void [assistant.picked, assistant.proposal, assistant.original, assistant.moved];
+    void [assistant.picked, assistant.proposal, assistant.moved];
     tick().then(() => layer && measure());
   });
 
@@ -81,7 +81,8 @@
     if (onwheel) requestAnimationFrame(measure);
   }}
 >
-  {#if !drawing}
+  <!-- Nothing over a proposal, to see it as it will be. -->
+  {#if !drawing && !assistant.proposal}
     {#each marks as { x, y, width, height }, i (i)}
       <i
         class={{ asking: assistant.asking }}
