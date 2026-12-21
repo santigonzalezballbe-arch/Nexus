@@ -15,6 +15,7 @@ pub enum ItemKind {
     Document,
     Sheet,
     Slides,
+    Diagram,
     Site,
     Folder,
     Other,
@@ -30,6 +31,7 @@ impl ItemKind {
             "nxdoc" | "txt" | "md" | "rtf" | "doc" | "docx" | "odt" | "pdf" => Self::Document,
             "nxsheet" | "csv" | "tsv" | "xls" | "xlsx" | "ods" => Self::Sheet,
             "nxslides" | "ppt" | "pptx" | "odp" => Self::Slides,
+            "nxdiagram" => Self::Diagram,
             "html" | "htm" | "css" => Self::Site,
             _ => Self::Other,
         }
@@ -39,7 +41,7 @@ impl ItemKind {
 /// Whether the app edits this file itself. Everything else opens in the system's default app.
 pub fn is_native(path: &Path) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
-    ["nxdoc", "nxsheet", "nxslides"].contains(&ext) || is_site_file(path)
+    ["nxdoc", "nxsheet", "nxslides", "nxdiagram"].contains(&ext) || is_site_file(path)
 }
 
 /// Web pages and style sheets, which Nexus Sites edits.
@@ -54,6 +56,7 @@ pub enum NewItemKind {
     Document,
     Sheet,
     Slides,
+    Diagram,
     /// A folder with a first page and its style sheet.
     Site,
     Folder,
@@ -67,6 +70,7 @@ pub fn create_item(dir: &Path, kind: NewItemKind, name: &str) -> Result<PathBuf,
         NewItemKind::Document => with_extension(name, ".nxdoc"),
         NewItemKind::Sheet => with_extension(name, ".nxsheet"),
         NewItemKind::Slides => with_extension(name, ".nxslides"),
+        NewItemKind::Diagram => with_extension(name, ".nxdiagram"),
         NewItemKind::Folder | NewItemKind::Site => name.to_owned(),
     });
     fs::create_dir_all(dir)?;

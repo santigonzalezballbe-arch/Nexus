@@ -4,6 +4,7 @@ import FileText from "@lucide/svelte/icons/file-text";
 import Folder from "@lucide/svelte/icons/folder";
 import Globe from "@lucide/svelte/icons/globe";
 import Presentation from "@lucide/svelte/icons/presentation";
+import Workflow from "@lucide/svelte/icons/workflow";
 import Sheet from "@lucide/svelte/icons/sheet";
 import type { ItemKind } from "./ipc";
 
@@ -15,6 +16,7 @@ export const kinds: Record<
   document: { icon: FileText, color: "var(--app-writer)", label: "Documento" },
   sheet: { icon: Sheet, color: "var(--app-sheets)", label: "Hoja de cálculo" },
   slides: { icon: Presentation, color: "var(--app-slides)", label: "Presentación" },
+  diagram: { icon: Workflow, color: "var(--app-diagrams)", label: "Diagrama" },
   site: { icon: Globe, color: "var(--app-sites)", label: "Página web" },
   folder: { icon: Folder, color: "var(--app-files)", label: "Carpeta" },
   other: { icon: File, color: "var(--text-muted)", label: "Archivo" },

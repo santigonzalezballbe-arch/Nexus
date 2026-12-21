@@ -23,6 +23,7 @@
     { value: "document", label: "Documentos" },
     { value: "sheet", label: "Hojas" },
     { value: "slides", label: "Presentaciones" },
+    { value: "diagram", label: "Diagramas" },
     { value: "site", label: "Webs" },
     { value: "folder", label: "Carpetas" },
   ];

@@ -12,7 +12,7 @@ const shot = async (name) => process.env.SHOTS && (await app.screenshot(`${proce
 test("goes to each app with a number, and lists every shortcut", async () => {
   await app.press("Control", "3");
   await at("/sheets");
-  await app.press("Control", "6");
+  await app.press("Control", "7");
   await at("/calendar");
   await app.press("F1");
   await app.see("dialog h3", "Calendar");
@@ -56,7 +56,7 @@ test("Slides: adds a slide and formats what is selected", async () => {
 });
 
 test("Calendar: changes the view and creates an event", async () => {
-  await app.press("Control", "6");
+  await app.press("Control", "7");
   await at("/calendar");
   await app.press("s");
   await app.see("[role=tab][aria-selected=true]", "Semana");
@@ -72,7 +72,7 @@ test("Calendar: changes the view and creates an event", async () => {
 
 test("Files: moves by the list, renames and trashes", async () => {
   writeFileSync(`${app.library}/apuntes.txt`, "hola");
-  await app.press("Control", "7");
+  await app.press("Control", "8");
   await app.see("tbody tr", "apuntes.txt");
   await app.press("ArrowDown");
   await app.press("F2");

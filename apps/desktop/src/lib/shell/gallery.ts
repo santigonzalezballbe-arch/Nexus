@@ -30,5 +30,6 @@ export const galleries: Partial<Record<NewItemKind, () => Promise<Gallery>>> = {
   document: () => import("$lib/features/writer/gallery").then((m) => m.gallery),
   sheet: () => import("$lib/features/sheets/gallery").then((m) => m.gallery),
   slides: () => import("$lib/features/slides/gallery").then((m) => m.gallery),
+  diagram: () => import("$lib/features/diagrams/gallery").then((m) => m.gallery),
   site: () => import("$lib/features/sites/gallery").then((m) => m.gallery),
 };
