@@ -26,6 +26,7 @@
   import type { DocumentSession } from "$lib/documents/session.svelte";
   import { displayName, openRecent, revealRecent } from "$lib/ipc";
   import { openItem } from "$lib/open";
+  import { shellKeys } from "$lib/shell/shell.svelte";
   import NameDialog from "$lib/shell/NameDialog.svelte";
   import * as api from "./api";
   import CodeEditor from "./CodeEditor.svelte";
@@ -156,6 +157,7 @@
     live.addEventListener("submit", (e) => e.preventDefault(), true);
     live.addEventListener("dragstart", (e) => e.preventDefault(), true);
     live.addEventListener("keydown", onkeydown);
+    live.addEventListener("keydown", shellKeys);
     live.addEventListener("input", saveWriting);
     // Only the text: styles from other programs would break the look of the site.
     live.addEventListener("paste", (e) => {
@@ -294,6 +296,10 @@
       e.preventDefault();
       return void session.save();
     }
+    if (mod && key === "e" && isPage) {
+      e.preventDefault();
+      return showCode(!code);
+    }
     if (writing) {
       if (key === "escape" || (key === "enter" && !e.shiftKey)) {
         e.preventDefault();
@@ -309,7 +315,9 @@
     if (code || at.closest?.("input, textarea, select, dialog, [popover]")) return;
     const action = mod
       ? { z: () => travel(!e.shiftKey), y: () => travel(false), d: duplicate }[key]
-      : { delete: remove, backspace: remove, escape: () => select(target?.parentElement ?? null) }[key];
+      : e.altKey
+        ? { arrowup: () => move(-1), arrowdown: () => move(1) }[key]
+        : { delete: remove, backspace: remove, escape: () => select(target?.parentElement ?? null) }[key];
     if (!action) return;
     e.preventDefault();
     action();

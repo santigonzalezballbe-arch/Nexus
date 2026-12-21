@@ -13,6 +13,7 @@
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import X from "@lucide/svelte/icons/x";
   import Button from "$lib/design-system/Button.svelte";
+  import ContextMenu, { type ContextMenuState } from "$lib/design-system/ContextMenu.svelte";
   import Menu from "$lib/design-system/Menu.svelte";
   import { toast, toastError } from "$lib/design-system/toast.svelte";
   import MoveDialog from "$lib/features/files/MoveDialog.svelte";
@@ -21,6 +22,7 @@
   import { kinds } from "$lib/kinds";
   import { openItem } from "$lib/open";
   import NameDialog from "$lib/shell/NameDialog.svelte";
+  import { isTyping } from "$lib/shell/shell.svelte";
   import { timeAgo } from "$lib/time";
 
   type SortKey = "name" | "modifiedAt" | "size";
@@ -38,6 +40,8 @@
   let entries = $state<ipc.Entry[] | null>(null);
   let error = $state<string | null>(null);
   let query = $state("");
+  let filter = $state<HTMLInputElement>();
+  let menu = $state.raw<ContextMenuState | null>(null);
   let sort = $state<{ key: SortKey; desc: boolean }>({ key: "name", desc: false });
   let dialog = $state<{ kind: "create" } | { kind: "rename" | "move"; name: string } | null>(null);
   let dragged = $state<ipc.Location | null>(null);
@@ -145,6 +149,46 @@
     await goto(url(ipc.LIBRARY));
   }
 
+  const actionsOf = (entry: ipc.Entry) => [
+    { label: "Abrir", icon: ExternalLink, keys: "Intro", onselect: () => open(entry) },
+    { label: "Cambiar nombre", icon: Pencil, keys: "F2", onselect: () => (dialog = { kind: "rename", name: entry.name }) },
+    { label: "Mover a…", icon: FolderInput, onselect: () => (dialog = { kind: "move", name: entry.name }) },
+    {
+      label: "Mostrar en su carpeta",
+      icon: FolderOpen,
+      onselect: () => run(ipc.rememberItem(join(at, entry.name)).then((item) => ipc.revealRecent(item.id))),
+    },
+    { label: "Mover a la papelera", icon: Trash2, keys: "Supr", onselect: () => trash(entry) },
+  ];
+
+  function onkeydown(e: KeyboardEvent) {
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    if (mod && (key === "f" || (e.shiftKey && key === "n"))) {
+      e.preventDefault();
+      if (key === "f") filter?.focus();
+      else dialog = { kind: "create" };
+      return;
+    }
+    if (mod || e.altKey || isTyping(e.target)) return;
+    const buttons = [...document.querySelectorAll<HTMLElement>("tbody .open")];
+    const row = buttons.indexOf(document.activeElement as HTMLElement);
+    const entry = shown[row];
+    const actions: Record<string, (() => unknown) | false | undefined> = {
+      arrowdown: () => buttons[Math.min(row + 1, buttons.length - 1)]?.focus(),
+      arrowup: () => buttons[Math.max(row - 1, 0)]?.focus(),
+      home: () => buttons[0]?.focus(),
+      end: () => buttons.at(-1)?.focus(),
+      backspace: crumbs.length > 1 && (() => goto(url({ workspace: at.workspace, path: crumbs[crumbs.length - 2].path }))),
+      f2: entry && (() => (dialog = { kind: "rename", name: entry.name })),
+      delete: entry && (() => trash(entry)),
+    };
+    const action = actions[key];
+    if (!action) return;
+    e.preventDefault();
+    action();
+  }
+
   /** Makes an element accept a dragged entry and move it to `to`. */
   function drop(to: ipc.Location) {
     const key = `${to.workspace}:${to.path}`;
@@ -166,6 +210,9 @@
   }
   const isDropTarget = (to: ipc.Location) => dropTarget === `${to.workspace}:${to.path}`;
 </script>
+
+<svelte:window {onkeydown} />
+<ContextMenu bind:menu />
 
 <div class="files">
   <header>
@@ -206,7 +253,7 @@
         >
       {/each}
     </nav>
-    <input type="search" placeholder="Filtrar esta carpeta" aria-label="Filtrar esta carpeta" bind:value={query} />
+    <input type="search" placeholder="Filtrar esta carpeta" aria-label="Filtrar esta carpeta" bind:value={query} bind:this={filter} />
   </div>
 
   {#if error}
@@ -241,6 +288,10 @@
               e.dataTransfer?.setData("text/plain", entry.name);
             }}
             ondragend={() => (dragged = null)}
+            oncontextmenu={(e) => {
+              e.preventDefault();
+              menu = { x: e.clientX, y: e.clientY, items: actionsOf(entry) };
+            }}
             class={{ target: isDropTarget(here) }}
             {...entry.kind === "folder" ? drop(here) : {}}
           >
@@ -253,20 +304,7 @@
             <td>{timeAgo(entry.modifiedAt)}</td>
             <td>{entry.kind === "folder" ? "" : formatSize(entry.size)}</td>
             <td>
-              <Menu
-                label="Acciones de {entry.name}"
-                items={[
-                  { label: "Abrir", icon: ExternalLink, onselect: () => open(entry) },
-                  { label: "Cambiar nombre", icon: Pencil, onselect: () => (dialog = { kind: "rename", name: entry.name }) },
-                  { label: "Mover a…", icon: FolderInput, onselect: () => (dialog = { kind: "move", name: entry.name }) },
-                  {
-                    label: "Mostrar en su carpeta",
-                    icon: FolderOpen,
-                    onselect: () => run(ipc.rememberItem(here).then((item) => ipc.revealRecent(item.id))),
-                  },
-                  { label: "Mover a la papelera", icon: Trash2, onselect: () => trash(entry) },
-                ]}
-              />
+              <Menu label="Acciones de {entry.name}" items={actionsOf(entry)} />
             </td>
           </tr>
         {/each}

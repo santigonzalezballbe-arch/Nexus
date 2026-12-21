@@ -3,10 +3,11 @@
 
   interface Props {
     title: string;
+    wide?: boolean;
     onclose: () => void;
     children: Snippet;
   }
-  let { title, onclose, children }: Props = $props();
+  let { title, wide = false, onclose, children }: Props = $props();
   const id = $props.id();
 
   // The native modal dialog provides the focus trap, Escape and focus restore.
@@ -16,7 +17,7 @@
   }
 </script>
 
-<dialog {@attach modal} {onclose} aria-labelledby={id}>
+<dialog class={{ wide }} {@attach modal} {onclose} aria-labelledby={id}>
   <h2 {id}>{title}</h2>
   {@render children()}
 </dialog>
@@ -30,6 +31,10 @@
     background: var(--bg-raised);
     color: var(--text);
     box-shadow: var(--shadow-overlay);
+    outline: none;
+  }
+  .wide {
+    width: min(820px, calc(100vw - 32px));
   }
   dialog::backdrop {
     background: #0a0b0d66;

@@ -15,6 +15,7 @@
   import TaskDialog from "$lib/features/calendar/TaskDialog.svelte";
   import Tasks from "$lib/features/calendar/Tasks.svelte";
   import TimeGrid from "$lib/features/calendar/TimeGrid.svelte";
+  import { isTyping } from "$lib/shell/shell.svelte";
 
   type View = "month" | "week" | "day";
   const views: { value: View; label: string }[] = [
@@ -101,6 +102,24 @@
   function step(n: number) {
     day = view === "month" ? addMonths(day, n) : addDays(day, view === "week" ? 7 * n : n);
   }
+  function onkeydown(e: KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+    const actions: Record<string, () => void> = {
+      n: () => create(nextHour(view === "month" ? today() : day)),
+      h: () => (day = today()),
+      m: () => (view = "month"),
+      s: () => (view = "week"),
+      d: () => (view = "day"),
+      arrowleft: () => step(-1),
+      arrowright: () => step(1),
+    };
+    // On the tabs, the arrows change the view.
+    if (e.key.startsWith("Arrow") && (e.target as Element).closest?.("[role=tablist]")) return;
+    const action = actions[e.key.toLowerCase()];
+    if (!action) return;
+    e.preventDefault();
+    action();
+  }
   function showDay(d: string) {
     day = d;
     view = "day";
@@ -108,7 +127,7 @@
 </script>
 
 <!-- The day can change, and reminders can pass, while another program is in front. -->
-<svelte:window onfocus={refresh} />
+<svelte:window onfocus={refresh} {onkeydown} />
 
 <div class="editor">
   <header>

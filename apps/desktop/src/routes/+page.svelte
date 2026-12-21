@@ -13,20 +13,13 @@
   import NameDialog from "$lib/shell/NameDialog.svelte";
   import Agenda from "$lib/shell/Agenda.svelte";
   import Recents from "$lib/shell/Recents.svelte";
+  import { creations } from "$lib/shell/views";
   import { greeting } from "$lib/time";
-
-  const tiles: { kind: ipc.NewItemKind; label: string; detail: string; title: string }[] = [
-    { kind: "document", label: "Documento", detail: "Nexus Writer", title: "Nuevo documento" },
-    { kind: "sheet", label: "Hoja de cálculo", detail: "Nexus Sheets", title: "Nueva hoja de cálculo" },
-    { kind: "slides", label: "Presentación", detail: "Nexus Slides", title: "Nueva presentación" },
-    { kind: "site", label: "Sitio web", detail: "Nexus Sites", title: "Nuevo sitio web" },
-    { kind: "folder", label: "Carpeta", detail: "En tus documentos", title: "Nueva carpeta" },
-  ];
 
   let recents = $state<ipc.RecentItem[] | null>(null);
   let agenda = $state.raw<{ events: Occurrence[]; tasks: Task[] }>({ events: [], tasks: [] });
   let libraryDir = $state("");
-  let creating = $state<(typeof tiles)[number] | null>(null);
+  let creating = $state<(typeof creations)[number] | null>(null);
 
   const load = async () => {
     const day = today();
@@ -79,7 +72,7 @@
   </header>
 
   <section class="tiles" aria-label="Crear">
-    {#each tiles as tile (tile.kind)}
+    {#each creations as tile (tile.kind)}
       {const { icon: Icon, color } = $derived(kinds[tile.kind])}
       <button style:--tile={color} onclick={() => (creating = tile)}>
         <span class="icon"><Icon size={22} strokeWidth={1.75} /></span>

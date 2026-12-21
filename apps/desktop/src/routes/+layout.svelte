@@ -7,6 +7,7 @@
   import { toastError, toastReminder } from "$lib/design-system/toast.svelte";
   import Toaster from "$lib/design-system/Toaster.svelte";
   import type { Occurrence } from "$lib/features/calendar/api";
+  import Panels from "$lib/shell/Panels.svelte";
   import Sidebar from "$lib/shell/Sidebar.svelte";
   import { syncTheme } from "$lib/theme.svelte";
 
@@ -30,6 +31,7 @@
   <Sidebar />
   <main>{@render children()}</main>
 </div>
+<Panels />
 <Toaster />
 
 <style>

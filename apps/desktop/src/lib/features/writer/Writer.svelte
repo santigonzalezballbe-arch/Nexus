@@ -260,7 +260,7 @@
       { label: "Copiar", keys: "Ctrl+C", disabled: !copyable, onselect: () => document.execCommand("copy") },
       "-",
       { label: "Enlace", keys: "Ctrl+K", onselect: () => (link = editor.getAttributes("link").href ?? "") },
-      { label: "Quitar formato", keys: "Ctrl+\\", disabled: !copyable, onselect: clearFormat },
+      { label: "Quitar formato", keys: "Ctrl+Espacio", disabled: !copyable, onselect: clearFormat },
     ];
     if (editor.isActive("table")) {
       const all = columnItems().filter((i) => i !== "-" && !i.label.startsWith("Mover"));
@@ -296,10 +296,10 @@
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       link = editor.getAttributes("link").href ?? "";
-    } else if ((e.ctrlKey || e.metaKey) && e.key === "\\") {
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === "\\" || e.key === " ")) {
       e.preventDefault();
       clearFormat();
-    } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === ">" || e.key === "<")) {
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === ">" || e.key === "<")) {
       e.preventDefault();
       resize(e.key === ">" ? 1 : -1);
     }
@@ -362,7 +362,7 @@
     onchange={(color) =>
       color ? editor.chain().focus().setHighlight({ color }).run() : editor.chain().focus().unsetHighlight().run()}
   />
-  <ToolButton label="Quitar formato (Ctrl+\)" icon={RemoveFormatting} onclick={clearFormat} />
+  <ToolButton label="Quitar formato (Ctrl+Espacio)" icon={RemoveFormatting} onclick={clearFormat} />
   <i></i>
   {#each alignments as { value, label, icon } (value)}
     <ToolButton

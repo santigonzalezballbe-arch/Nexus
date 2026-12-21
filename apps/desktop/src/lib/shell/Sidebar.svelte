@@ -1,29 +1,19 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import CalendarDays from "@lucide/svelte/icons/calendar-days";
-  import FileText from "@lucide/svelte/icons/file-text";
-  import Folder from "@lucide/svelte/icons/folder";
-  import Globe from "@lucide/svelte/icons/globe";
-  import House from "@lucide/svelte/icons/house";
-  import Presentation from "@lucide/svelte/icons/presentation";
-  import Settings from "@lucide/svelte/icons/settings";
-  import Sheet from "@lucide/svelte/icons/sheet";
+  import Keyboard from "@lucide/svelte/icons/keyboard";
+  import Search from "@lucide/svelte/icons/search";
   import Logo from "./Logo.svelte";
-
-  const views = [
-    { href: "/", label: "Inicio", icon: House },
-    { href: "/writer", label: "Writer", icon: FileText, color: "var(--app-writer)" },
-    { href: "/sheets", label: "Sheets", icon: Sheet, color: "var(--app-sheets)" },
-    { href: "/slides", label: "Slides", icon: Presentation, color: "var(--app-slides)" },
-    { href: "/sites", label: "Sites", icon: Globe, color: "var(--app-sites)" },
-    { href: "/calendar", label: "Calendar", icon: CalendarDays, color: "var(--app-calendar)" },
-    { href: "/files", label: "Files", icon: Folder, color: "var(--app-files)" },
-    { href: "/settings", label: "Ajustes", icon: Settings },
-  ];
+  import { shell } from "./shell.svelte";
+  import { keysHere } from "./shortcuts";
+  import { views } from "./views";
 </script>
 
 <aside>
   <div class="brand"><Logo /><span class="text">Nexus Office</span></div>
+
+  <button class="search" title="Buscar archivos y acciones" onclick={() => (shell.panel = "commands")}>
+    <span class="icon"><Search size={15} /></span><span class="text">Buscar</span><kbd class="text">{keysHere("Ctrl+K")}</kbd>
+  </button>
 
   <nav aria-label="Principal">
     {#each views as { href, label, icon: Icon, color } (href)}
@@ -37,13 +27,17 @@
       </a>
     {/each}
   </nav>
+
+  <button class="keys" title="Atajos de teclado (F1)" onclick={() => (shell.panel = "shortcuts")}>
+    <span class="icon"><Keyboard size={17} /></span><span class="text">Atajos de teclado</span>
+  </button>
 </aside>
 
 <style>
   aside {
     display: flex;
     flex-direction: column;
-    gap: var(--space-6);
+    gap: var(--space-4);
     width: 216px;
     padding: var(--space-4) var(--space-3);
     border-right: 1px solid var(--border);
@@ -51,6 +45,7 @@
     overflow-y: auto;
   }
   .brand,
+  button,
   a {
     display: flex;
     align-items: center;
@@ -61,6 +56,31 @@
     height: 32px;
     font-weight: 620;
     letter-spacing: -0.01em;
+  }
+  button {
+    height: 32px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+  button:hover {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
+  .search {
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .search kbd {
+    margin-left: auto;
+    font: inherit;
+    font-size: var(--text-xs);
+  }
+  .keys {
+    margin-top: auto;
   }
   nav {
     display: grid;

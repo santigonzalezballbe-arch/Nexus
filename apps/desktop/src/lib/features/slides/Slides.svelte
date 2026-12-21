@@ -44,6 +44,7 @@
   import type { DocumentSession } from "$lib/documents/session.svelte";
   import { exportFile } from "$lib/ipc";
   import { openItem } from "$lib/open";
+  import { isTyping } from "$lib/shell/shell.svelte";
   import {
     box,
     copyElement,
@@ -253,8 +254,18 @@
     addImages(files);
   }
 
-  const typing = (target: EventTarget | null) =>
-    target instanceof HTMLElement && (target.isContentEditable || !!target.closest("input, textarea, select, dialog, [popover]"));
+  const align = (align: Box["align"]) => texts.length > 0 && (() => patch({ align }));
+  function resize(by: 1 | -1) {
+    const next = by > 0 ? sizes.find((s) => s > size) : sizes.findLast((s) => s < size);
+    if (next) patch({ size: next });
+  }
+  /** Selects the element after the selected one, or before it. */
+  function cycle(by: 1 | -1) {
+    const { elements } = slide;
+    const at = elements.findIndex((e) => e.id === selected[0]);
+    const next = at < 0 && by < 0 ? elements.length - 1 : (at + by + elements.length) % elements.length;
+    if (elements.length) selected = [elements[next].id];
+  }
 
   function onkeydown(e: KeyboardEvent) {
     if (presenting) return;
@@ -263,11 +274,31 @@
       return present(e.shiftKey ? index : 0);
     }
     if (e.key === "Escape" && editing) return void (editing = null);
-    if (typing(e.target)) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    // These apply to the whole box, so they work while typing in it too.
+    const formats: Record<string, (() => void) | false> = {
+      b: texts.length > 0 && (() => patch({ bold: !texts[0].bold })),
+      i: texts.length > 0 && (() => patch({ italic: !texts[0].italic })),
+      l: align("left"),
+      e: align("center"),
+      r: align("right"),
+      ">": texts.length > 0 && (() => resize(1)),
+      "<": texts.length > 0 && (() => resize(-1)),
+      m: () => insertSlide(newSlide(layouts[1].elements())),
+    };
+    const inPanel = (e.target as HTMLElement).closest?.("dialog, [popover], .notes, select");
+    if (mod && !e.altKey && formats[key] && !inPanel) {
+      e.preventDefault();
+      return formats[key]();
+    }
+    if (isTyping(e.target)) return;
     const step = e.shiftKey ? 10 : 1;
     const actions: Record<string, (() => void) | false> =
-      e.ctrlKey || e.metaKey
+      mod
         ? {
+            arrowup: e.shiftKey && picked.length > 0 && (() => reorder(true)),
+            arrowdown: e.shiftKey && picked.length > 0 && (() => reorder(false)),
             z: e.shiftKey ? redo : undo,
             y: redo,
             a: () => (selected = slide.elements.map((s) => s.id)),
@@ -282,6 +313,7 @@
           }
         : picked.length
           ? {
+              tab: () => cycle(e.shiftKey ? -1 : 1),
               delete: remove,
               backspace: remove,
               escape: () => (selected = []),
@@ -292,13 +324,15 @@
               arrowdown: () => nudge(0, step),
             }
           : {
+              // From a button, Tab moves the focus as always.
+              tab: e.target === document.body && (() => cycle(e.shiftKey ? -1 : 1)),
               arrowup: () => select(index - 1),
               arrowdown: () => select(index + 1),
               pageup: () => select(index - 1),
               pagedown: () => select(index + 1),
               delete: () => deleteSlide(index),
             };
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") {
+    if (mod && key === "v") {
       // Not prevented, so that the paste event brings images from other programs.
       clearTimeout(pasting);
       pasting = setTimeout(() => copied.length && add(...copied.map((c) => copyElement(c, 16))), 30);
@@ -306,7 +340,7 @@
     }
     // On a button, these keys are for the button.
     if (e.key === "Enter" && (e.target as HTMLElement).closest?.("button, a")) return;
-    const action = actions[e.key.toLowerCase()];
+    const action = actions[key];
     if (!action) return;
     e.preventDefault();
     action();
@@ -333,8 +367,8 @@
   {/snippet}
 
   <div class="toolbar" role="toolbar" aria-label="Herramientas">
-    <ToolButton label="Deshacer" icon={Undo2} disabled={!past.length} onclick={undo} />
-    <ToolButton label="Rehacer" icon={Redo2} disabled={!future.length} onclick={redo} />
+    <ToolButton label="Deshacer (Ctrl+Z)" icon={Undo2} disabled={!past.length} onclick={undo} />
+    <ToolButton label="Rehacer (Ctrl+Y)" icon={Redo2} disabled={!future.length} onclick={redo} />
     <i></i>
     <ToolButton label="Texto" icon={Type} onclick={addText} />
     <Menu label="Formas" items={shapes.map(({ shape, label }) => ({ label, onselect: () => addShape(shape) }))}>
@@ -347,8 +381,8 @@
         <select aria-label="Tamaño del texto" value={size} onchange={(e) => patch({ size: Number(e.currentTarget.value) })}>
           {#each sizes.includes(size) ? sizes : [...sizes, size].sort((a, b) => a - b) as s (s)}<option value={s}>{s}</option>{/each}
         </select>
-        <ToolButton label="Negrita" icon={Bold} pressed={texts[0].bold} onclick={() => patch({ bold: !texts[0].bold })} />
-        <ToolButton label="Cursiva" icon={Italic} pressed={texts[0].italic} onclick={() => patch({ italic: !texts[0].italic })} />
+        <ToolButton label="Negrita (Ctrl+B)" icon={Bold} pressed={texts[0].bold} onclick={() => patch({ bold: !texts[0].bold })} />
+        <ToolButton label="Cursiva (Ctrl+I)" icon={Italic} pressed={texts[0].italic} onclick={() => patch({ italic: !texts[0].italic })} />
         <ToolButton label="Viñetas" icon={List} pressed={texts[0].bullets} onclick={() => patch({ bullets: !texts[0].bullets })} />
         <ColorPicker label="Color del texto" icon={Baseline} {own} value={swatch(texts[0].color)} onchange={(c) => patch({ color: toColor(c) ?? "text" })} />
         <ToolButton label="Alinear a la izquierda" icon={AlignLeft} pressed={texts[0].align === "left"} onclick={() => patch({ align: "left" })} />
