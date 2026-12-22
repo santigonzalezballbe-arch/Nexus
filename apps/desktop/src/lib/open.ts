@@ -7,6 +7,7 @@ const editors: Partial<Record<ItemKind, string>> = {
   sheet: "/sheets",
   slides: "/slides",
   diagram: "/diagrams",
+  pdf: "/pdf",
   site: "/sites",
 };
 

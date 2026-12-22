@@ -101,6 +101,22 @@ export const shortcuts: { title: string; href?: string; keys: Shortcut[] }[] = [
     ],
   },
   {
+    title: "PDF",
+    href: "/pdf",
+    keys: [
+      ["Ctrl+S", "Guardar los cambios en el archivo"],
+      ["Ctrl+F", "Buscar en el texto"],
+      ["Ctrl+Z y Ctrl+Y", "Deshacer y rehacer"],
+      ["H, T, D, F", "Resaltar, escribir, dibujar, firmar"],
+      ["Esc", "Volver a seleccionar"],
+      ["Supr", "Eliminar la nota o las páginas elegidas"],
+      ["Ctrl+clic y Mayús+clic", "Elegir varias páginas en la lista"],
+      ["RePág y AvPág", "Página anterior o siguiente"],
+      ["Ctrl+rueda, Ctrl++ y Ctrl+-", "Ampliar o reducir"],
+      ["Ctrl+0", "Ajustar al ancho"],
+    ],
+  },
+  {
     title: "Sites",
     href: "/sites",
     keys: [

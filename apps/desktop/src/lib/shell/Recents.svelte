@@ -24,6 +24,7 @@
     { value: "sheet", label: "Hojas" },
     { value: "slides", label: "Presentaciones" },
     { value: "diagram", label: "Diagramas" },
+    { value: "pdf", label: "PDF" },
     { value: "site", label: "Webs" },
     { value: "folder", label: "Carpetas" },
   ];

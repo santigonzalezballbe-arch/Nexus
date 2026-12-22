@@ -158,7 +158,7 @@ test("proposes a change in a document, and learns from the answer", async () => 
       paragraph("Este párrafo se queda como está."),
     ] } }),
   );
-  await app.press("Control", "8");
+  await app.press("Control", "9");
   await app.click("tbody .open", "Ventas");
   await app.see(".tiptap h1", "Ventas de otoño");
   await app.press("Control", "j");

@@ -1,5 +1,6 @@
 import CalendarDays from "@lucide/svelte/icons/calendar-days";
 import FileText from "@lucide/svelte/icons/file-text";
+import FileType from "@lucide/svelte/icons/file-type";
 import Folder from "@lucide/svelte/icons/folder";
 import Globe from "@lucide/svelte/icons/globe";
 import House from "@lucide/svelte/icons/house";
@@ -16,6 +17,7 @@ export const views = [
   { href: "/sheets", label: "Sheets", icon: Sheet, color: "var(--app-sheets)" },
   { href: "/slides", label: "Slides", icon: Presentation, color: "var(--app-slides)" },
   { href: "/diagrams", label: "Diagrams", icon: Workflow, color: "var(--app-diagrams)" },
+  { href: "/pdf", label: "PDF", icon: FileType, color: "var(--app-pdf)" },
   { href: "/sites", label: "Sites", icon: Globe, color: "var(--app-sites)" },
   { href: "/calendar", label: "Calendar", icon: CalendarDays, color: "var(--app-calendar)" },
   { href: "/files", label: "Files", icon: Folder, color: "var(--app-files)" },

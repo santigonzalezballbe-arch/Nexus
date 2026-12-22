@@ -7,6 +7,7 @@ mod excel;
 mod files;
 mod fonts;
 mod library;
+mod pdf;
 mod sheets;
 mod sites;
 mod spelling;
@@ -151,6 +152,10 @@ pub fn run() {
             sheets::sheet_filter_options,
             sheets::sheet_edge,
             sheets::sheet_edit,
+            pdf::pdf_open,
+            pdf::pdf_write,
+            pdf::pdf_create,
+            pdf::pdf_open_link,
             sheets::sheet_build,
             sheets::sheet_import,
             sheets::sheet_to_excel,

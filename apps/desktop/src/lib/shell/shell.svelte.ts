@@ -25,7 +25,7 @@ export function shellKeys(e: KeyboardEvent) {
   const key = e.key.toLowerCase();
   // In a document, Ctrl+K makes a link.
   const linking = page.url.pathname === "/writer" && page.url.searchParams.has("id");
-  const place = /^(?:Digit|Numpad)([1-8])$/.exec(e.code)?.[1];
+  const place = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
 
   let action: (() => unknown) | undefined;
   if (key === "f1" || (mod && key === "/")) action = () => (shell.panel = "shortcuts");

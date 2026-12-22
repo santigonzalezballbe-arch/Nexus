@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export type Theme = "system" | "light" | "dark";
-export type ItemKind = "document" | "sheet" | "slides" | "diagram" | "site" | "folder" | "other";
+export type ItemKind = "document" | "sheet" | "slides" | "diagram" | "pdf" | "site" | "folder" | "other";
 export type NewItemKind = "document" | "sheet" | "slides" | "diagram" | "site" | "folder";
 
 interface Item {

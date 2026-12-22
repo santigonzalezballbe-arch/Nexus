@@ -15,6 +15,7 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
     "@codemirror/lang-css": "^6.3.1",
     "@codemirror/lang-html": "^6.4.12",
     "@codemirror/lang-javascript": "^6.2.5",
@@ -67,6 +68,7 @@
     "dictionary-pt-pt": "^2.0.0",
     "docx": "^9.19.0",
     "mammoth": "^1.13.1",
+    "pdfjs-dist": "^6.5.438",
     "pdfmake": "^0.3.16",
     "pptxgenjs": "^4.0.1",
     "prosemirror-search": "^1.1.2"

@@ -4,10 +4,10 @@
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import { renameRecent } from "$lib/ipc";
   import NameDialog from "$lib/shell/NameDialog.svelte";
-  import type { DocumentSession } from "./session.svelte";
+  import type { OpenFile } from "./session.svelte";
 
   interface Props {
-    session: DocumentSession;
+    session: OpenFile;
     /** Route of the app's start page. */
     home: string;
     /** Shown instead of the file name, which then cannot be changed. */
@@ -25,7 +25,8 @@
     if (session.status === "saved" || nav.willUnload || !nav.to) return;
     nav.cancel();
     const { href } = nav.to.url;
-    if (await session.save()) await goto(href);
+    if (session.leave) session.leave(() => goto(href));
+    else if (await session.save()) await goto(href);
   });
 
   function onkeydown(e: KeyboardEvent) {

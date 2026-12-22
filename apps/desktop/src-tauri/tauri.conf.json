@@ -24,6 +24,7 @@
     "security": {
       "csp": {
         "default-src": "'self'",
+        "script-src": "'self' 'wasm-unsafe-eval'",
         "style-src": "'self' 'unsafe-inline' nxsite: http://nxsite.localhost",
         "img-src": "'self' data: blob: nxsite: http://nxsite.localhost",
         "font-src": "'self' data: nxsite: http://nxsite.localhost",

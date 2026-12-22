@@ -16,6 +16,7 @@ pub enum ItemKind {
     Sheet,
     Slides,
     Diagram,
+    Pdf,
     Site,
     Folder,
     Other,
@@ -28,7 +29,8 @@ impl ItemKind {
         }
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
         match ext.to_ascii_lowercase().as_str() {
-            "nxdoc" | "txt" | "md" | "rtf" | "doc" | "docx" | "odt" | "pdf" => Self::Document,
+            "nxdoc" | "txt" | "md" | "rtf" | "doc" | "docx" | "odt" => Self::Document,
+            "pdf" => Self::Pdf,
             "nxsheet" | "csv" | "tsv" | "xls" | "xlsx" | "ods" => Self::Sheet,
             "nxslides" | "ppt" | "pptx" | "odp" => Self::Slides,
             "nxdiagram" => Self::Diagram,
@@ -41,7 +43,7 @@ impl ItemKind {
 /// Whether the app edits this file itself. Everything else opens in the system's default app.
 pub fn is_native(path: &Path) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
-    ["nxdoc", "nxsheet", "nxslides", "nxdiagram"].contains(&ext) || is_site_file(path)
+    ["nxdoc", "nxsheet", "nxslides", "nxdiagram"].contains(&ext) || ext.eq_ignore_ascii_case("pdf") || is_site_file(path)
 }
 
 /// Web pages and style sheets, which Nexus Sites edits.
@@ -181,6 +183,21 @@ pub fn create_unique(dir: &Path, kind: NewItemKind, name: &str) -> Result<PathBu
     Err(Error::AlreadyExists)
 }
 
+/// Creates an empty file for a PDF, numbering its name if it is taken.
+pub fn create_unique_pdf(dir: &Path, name: &str) -> Result<PathBuf, Error> {
+    let name = valid_name(name)?;
+    let name = name.strip_suffix(".pdf").unwrap_or(name);
+    for n in 1..1000 {
+        let path = dir.join(if n == 1 { format!("{name}.pdf") } else { format!("{name} {n}.pdf") });
+        match File::create_new(&path) {
+            Ok(_) => return Ok(path),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(Error::AlreadyExists)
+}
+
 fn with_extension(name: &str, ext: &str) -> String {
     if name.to_lowercase().ends_with(ext) { name.to_owned() } else { format!("{name}{ext}") }
 }
@@ -279,6 +296,16 @@ pub fn write_atomic(path: &Path, content: &[u8]) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_a_pdf_instead_of_replacing_another() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join("Unido.pdf"), "a").unwrap();
+        assert_eq!(create_unique_pdf(tmp.path(), "Unido").unwrap(), tmp.path().join("Unido 2.pdf"));
+        assert_eq!(create_unique_pdf(tmp.path(), "Unido.pdf").unwrap(), tmp.path().join("Unido 3.pdf"));
+        assert_eq!(fs::read_to_string(tmp.path().join("Unido.pdf")).unwrap(), "a");
+        assert!(create_unique_pdf(tmp.path(), "../fuera").is_err());
+    }
 
     #[test]
     fn creates_items_and_their_folder() {

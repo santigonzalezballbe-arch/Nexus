@@ -8,7 +8,7 @@ An offline-first desktop office suite: Writer, Sheets, Slides, Files, Calendar a
 
 ## Status
 
-Milestones 1 to 10 are done. The app opens on a dashboard with quick create and recent items. Files manages `Documents/Nexus Office` and any folder you add. Settings has the theme and backup and restore of `nexus.db`. Writer edits `.nxdoc` files (JSON) with autosave, templates, text styles, bundled and installed fonts, an index and an offline spell checker (Spanish, Catalan, English, French and Portuguese), imports `.docx`, `.html`, `.txt` and `.md`, and exports PDF, Word and HTML. Sheets edits `.nxsheet` files (JSON) with formulas (Spanish or English names), charts, filters, table styles, joined cells, frozen panes and several sheets, imports `.xlsx`, `.ods` and `.csv`, and exports `.xlsx`. Slides edits `.nxslides` files (JSON) with layouts, themes, shapes, tables, images and speaker notes, presents full screen, and exports PDF and `.pptx`. Diagrams edits `.nxdiagram` files (JSON) with shapes for flowcharts, UML classes, database tables, use cases and sequences, links that find their way and follow the shapes, and automatic layout, and exports PNG, PDF and SVG. Every app offers templates when a file is created. Calendar keeps events, repetitions, reminders and tasks in `nexus.db`, with month, week and day views; reminders need the app to be open. Sites edits folders with `.html` and `.css` files, by clicking on the page or in the code, and never runs the scripts of a page. It starts from whole websites, adds ready-made sections, changes the colors and fonts of every page at once, and lists what is left to do before publishing. F1 lists the shortcuts of every app, and Ctrl+K finds files and actions.
+Milestones 1 to 12 are done. The app opens on a dashboard with quick create and recent items. Files manages `Documents/Nexus Office` and any folder you add. Settings has the theme and backup and restore of `nexus.db`. Writer edits `.nxdoc` files (JSON) with autosave, templates, text styles, bundled and installed fonts, an index and an offline spell checker (Spanish, Catalan, English, French and Portuguese), imports `.docx`, `.html`, `.txt` and `.md`, and exports PDF, Word and HTML. Sheets edits `.nxsheet` files (JSON) with formulas (Spanish or English names), charts, filters, table styles, joined cells, frozen panes and several sheets, imports `.xlsx`, `.ods` and `.csv`, and exports `.xlsx`. Slides edits `.nxslides` files (JSON) with layouts, themes, shapes, tables, images and speaker notes, presents full screen, and exports PDF and `.pptx`. Diagrams edits `.nxdiagram` files (JSON) with shapes for flowcharts, UML classes, database tables, use cases and sequences, links that find their way and follow the shapes, and automatic layout, and exports PNG, PDF and SVG. Every app offers templates when a file is created. PDF reads files, adds notes, drawings, images and a signature, and arranges, joins and extracts pages. Calendar keeps events, repetitions, reminders and tasks in `nexus.db`, with month, week and day views; reminders need the app to be open. Sites edits folders with `.html` and `.css` files, by clicking on the page or in the code, and never runs the scripts of a page. It starts from whole websites, adds ready-made sections, changes the colors and fonts of every page at once, and lists what is left to do before publishing. F1 lists the shortcuts of every app, and Ctrl+K finds files and actions.
 
 Ctrl+J in Writer, Slides and Sites circles a part of the document, to change it by hand or ask the AI. A proposal is shown in place, and saved only when it is accepted. The API key lives in the keychain of the system. As an experiment that is off until the user accepts it in Settings, it can use the Claude Code of the computer instead: the app only starts that program, without tools, and never reads its sign-in. The terms of Anthropic ask other apps for an API key, so it is only for personal use, at the user's own risk. A request sends the circled part, some text around it (in Sites, the style sheets too) and the last answers of the user to earlier proposals.
 
@@ -26,6 +26,7 @@ Ctrl+J in Writer, Slides and Sites circles a part of the document, to change it 
 | 9 | Nexus Sites | Done |
 | 10 | Circle-to-edit with AI | Done |
 | 11 | Nexus Diagrams | Done |
+| 12 | PDF viewer and tools | Done |
 
 ## Layout
 
@@ -42,6 +43,7 @@ apps/desktop/          Tauri app
                        sheets.rs (spreadsheet commands), excel.rs (.xlsx, .ods, .csv),
                        calendar.rs (events, tasks and reminders),
                        sites.rs (web pages and the nxsite: scheme for their images and styles),
+                       pdf.rs (reads and saves PDF files, whose contents the UI prepares),
                        spelling.rs and fonts.rs (dictionaries and the fonts of the computer),
                        ai.rs (requests to Claude, OpenAI and Gemini),
                        claude_code.rs (the experimental option)
@@ -75,6 +77,10 @@ npm run tauri build               # release build + installers
 ```
 
 The database is created at the OS app-data folder for `app.nexus.office` (on Linux, `~/.local/share/app.nexus.office/nexus.db`).
+
+## PDF
+
+[pdf.js](https://mozilla.github.io/pdf.js/) (Apache 2.0) draws the pages and [pdf-lib](https://github.com/cantoo-scribe/pdf-lib) (MIT) writes the changes, both inside the app. Notes are saved as standard annotations, so other readers show them and Nexus can still edit them. A file is written only when the user saves. Files with a password, or that pdf-lib cannot write, open to read only. Deleting pages makes a new file, which leaves out the index and the forms of the old one. The signature tool places an image, not a digital signature with a certificate.
 
 ## Fonts and dictionaries
 

@@ -5,8 +5,17 @@ import { readDocument, writeDocument, type Document, type RecentItem } from "$li
 const AUTOSAVE_MS = 800;
 const CONFLICT = "El archivo cambió en el disco";
 
+/** What the window and the header of an editor need from an open file. */
+export interface OpenFile {
+  item: RecentItem;
+  readonly status: "saved" | "pending" | "saving" | "error";
+  save(): Promise<boolean>;
+  /** Asks what to do with the changes before leaving, instead of saving them. */
+  leave?(go: () => void): void;
+}
+
 /** An open file with autosave. Only one is open at a time. */
-export class DocumentSession {
+export class DocumentSession implements OpenFile {
   item = $state() as RecentItem;
   status = $state<"saved" | "pending" | "saving" | "error">("saved");
   /** Returns the text to save. The editor sets it. */
@@ -27,8 +36,9 @@ export class DocumentSession {
 
   static async open(id: number) {
     const document = await readDocument(id);
-    current = new DocumentSession(document.content, document);
-    return current;
+    const session = new DocumentSession(document.content, document);
+    setCurrent(session);
+    return session;
   }
 
   /** Call after every edit. */
@@ -74,7 +84,8 @@ export class DocumentSession {
   }
 }
 
-let current: DocumentSession | null = null;
+let current: OpenFile | null = null;
+export const setCurrent = (file: OpenFile) => (current = file);
 
 /** Saves the open document before the window closes. */
 export function saveOnClose() {
@@ -82,6 +93,7 @@ export function saveOnClose() {
   return window.onCloseRequested(async (event) => {
     if (!current || current.status === "saved") return;
     event.preventDefault();
+    if (current.leave) return current.leave(() => window.destroy());
     if (await current.save()) await window.destroy();
     else toastError("Hay cambios sin guardar.", { label: "Cerrar sin guardar", run: () => window.destroy() });
   });

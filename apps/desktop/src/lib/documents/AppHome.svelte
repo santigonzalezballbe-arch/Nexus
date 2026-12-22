@@ -10,9 +10,9 @@
 
   interface Props {
     title: string;
-    kind: ipc.NewItemKind;
-    /** Label of the button that creates a document. */
-    create: string;
+    kind: ipc.ItemKind;
+    /** Label of the button that creates a document, if the app creates them. */
+    create?: string;
     actions?: Snippet;
   }
   let { title, kind, create, actions }: Props = $props();
@@ -43,7 +43,7 @@
   <header>
     <h1>{title}</h1>
     {@render actions?.()}
-    <Button variant="primary" onclick={() => (naming = true)}><Plus size={15} />{create}</Button>
+    {#if create}<Button variant="primary" onclick={() => (naming = true)}><Plus size={15} />{create}</Button>{/if}
   </header>
   {#if recents}
     <Recents
@@ -56,8 +56,8 @@
   {/if}
 </div>
 
-{#if naming}
-  <CreateDialog creation={{ kind, title: create }} onclose={() => (naming = false)} />
+{#if naming && create}
+  <CreateDialog creation={{ kind: kind as ipc.NewItemKind, title: create }} onclose={() => (naming = false)} />
 {/if}
 
 <style>

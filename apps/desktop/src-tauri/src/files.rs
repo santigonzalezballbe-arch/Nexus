@@ -333,7 +333,7 @@ pub fn write_document(
     version: Option<String>,
 ) -> Result<String, Error> {
     let path = db.recent_path(id)?.ok_or(Error::Missing)?;
-    if !library::is_native(&path) {
+    if !library::is_native(&path) || ItemKind::of(&path) == ItemKind::Pdf {
         return Err(Error::UnsupportedPath);
     }
     if version.is_some_and(|v| library::version(&path).ok() != Some(v)) {
