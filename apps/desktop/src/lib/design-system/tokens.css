@@ -1,0 +1,150 @@
+/* Only the Latin subsets are bundled; other scripts fall back to the system font. */
+@font-face {
+  font-family: "Inter Variable";
+  font-weight: 100 900;
+  font-display: block;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F,
+    U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter Variable";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  /* Type */
+  --font-ui: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.625rem;
+
+  /* Space, on a 4px grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* Shape and motion */
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 11px;
+  --control-height: 32px;
+  --speed: 120ms;
+}
+
+/*
+ * Each color is written once as light-dark(light, dark). The theme only switches
+ * color-scheme, which also themes native scrollbars and form controls.
+ */
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#ffffff, #17181a);
+  --bg-sidebar: light-dark(#f6f6f4, #111214);
+  --bg-raised: light-dark(#ffffff, #212326);
+  --bg-hover: light-dark(#0f11140d, #ffffff0f);
+  --bg-active: light-dark(#0f111417, #ffffff1a);
+  --border: light-dark(#e5e5e1, #2b2d31);
+  --border-strong: light-dark(#8a8c91, #74777e);
+
+  --text: light-dark(#1b1c1f, #ededee);
+  --text-muted: light-dark(#5f6167, #a3a5ab);
+
+  --primary: light-dark(#1b1c1f, #ededee);
+  --primary-hover: light-dark(#3a3c41, #ffffff);
+  --on-primary: light-dark(#ffffff, #17181a);
+  --focus: light-dark(#2a62d8, #7aa5ff);
+  --danger: light-dark(#b3261e, #ff8d85);
+  /* What the user circles, and what the AI proposes for it. */
+  --ai: light-dark(#7a3ea1, #c79be6);
+
+  /* One hue per app. Chrome stays neutral so these identify the kind of file. */
+  --app-writer: light-dark(#2a5fd0, #7ea6fb);
+  --app-sheets: light-dark(#177a48, #5cc68d);
+  --app-slides: light-dark(#bd4a17, #f5976a);
+  --app-diagrams: light-dark(#6d4bc3, #b39af2);
+  --app-pdf: light-dark(#b3261e, #f2958d);
+  --app-files: light-dark(#8a6400, #e0b64f);
+  --app-calendar: light-dark(#b82f57, #f58aa8);
+  --app-sites: light-dark(#0b7480, #58c2cf);
+
+  /* Chart series, in fixed order. Checked for color blindness on --bg in both themes. */
+  --series-1: light-dark(#257de0, #338ced);
+  --series-2: light-dark(#f47230, #e76624);
+  --series-3: light-dark(#00b894, #00a888);
+  --series-4: light-dark(#f2a600, #d28e05);
+  --series-5: light-dark(#ee7fac, #e24d8b);
+  --series-6: light-dark(#008a17, #0aac23);
+  --series-7: light-dark(#6a4ce2, #9887ef);
+  --series-8: light-dark(#ec4647, #eb6263);
+
+  --shadow-overlay: 0 0 0 1px var(--border), 0 8px 28px light-dark(#1b1c1f26, #00000080);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 var(--text-md) / 1.45 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  /* App chrome is not a document: labels should not be selectable by dragging. */
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: var(--text-xl);
+  font-weight: 620;
+  line-height: 1.2;
+  letter-spacing: -0.022em;
+}
+h2 {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

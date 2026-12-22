@@ -12,13 +12,26 @@
   "app": {
     "windows": [
       {
+        "create": false,
         "title": "Nexus Office",
-        "width": 800,
-        "height": 600
+        "width": 1120,
+        "height": 740,
+        "minWidth": 480,
+        "minHeight": 420,
+        "dragDropEnabled": false
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self' 'wasm-unsafe-eval'",
+        "style-src": "'self' 'unsafe-inline' nxsite: http://nxsite.localhost",
+        "img-src": "'self' data: blob: nxsite: http://nxsite.localhost",
+        "font-src": "'self' data: nxsite: http://nxsite.localhost",
+        "media-src": "'self' data: nxsite: http://nxsite.localhost",
+        "connect-src": "'self' ipc: http://ipc.localhost"
+      },
+      "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
   "bundle": {

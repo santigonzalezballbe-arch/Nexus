@@ -1,61 +1,154 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
+  import { goto } from "$app/navigation";
+  import CalendarPlus from "@lucide/svelte/icons/calendar-plus";
+  import FolderOpen from "@lucide/svelte/icons/folder-open";
+  import Button from "$lib/design-system/Button.svelte";
+  import { toastError } from "$lib/design-system/toast.svelte";
+  import { addDays, at, today } from "$lib/dates";
+  import { listEvents, listTasks, type Occurrence, type Task } from "$lib/features/calendar/api";
+  import * as ipc from "$lib/ipc";
+  import { kinds } from "$lib/kinds";
+  import { openItem } from "$lib/open";
+  import CreateDialog from "$lib/shell/CreateDialog.svelte";
+  import Agenda from "$lib/shell/Agenda.svelte";
+  import Recents from "$lib/shell/Recents.svelte";
+  import { creations } from "$lib/shell/views";
+  import { greeting } from "$lib/time";
 
-  type Theme = "light" | "dark";
+  let recents = $state<ipc.RecentItem[] | null>(null);
+  let agenda = $state.raw<{ events: Occurrence[]; tasks: Task[] }>({ events: [], tasks: [] });
+  let libraryDir = $state("");
+  let creating = $state<(typeof creations)[number] | null>(null);
 
-  let theme = $state<Theme | null>(null);
-  let error = $state<string | null>(null);
+  const load = async () => {
+    const day = today();
+    const [items, events, tasks] = await Promise.all([
+      ipc.listRecents(),
+      listEvents(at(day), at(addDays(day, 1))),
+      listTasks(),
+    ]);
+    recents = items;
+    agenda = { events, tasks: tasks.filter((t) => !t.done && t.due && t.due <= day) };
+  };
 
-  onMount(async () => {
+  /** Runs a command, reports failures, and refreshes the list either way. */
+  async function run(command: Promise<unknown>) {
     try {
-      const saved = await invoke<string | null>("get_setting", { key: "theme" });
-      theme = saved === "dark" ? "dark" : "light";
+      await command;
     } catch (e) {
-      error = String(e);
+      toastError(e);
     }
-  });
-
-  $effect(() => {
-    if (theme) document.documentElement.dataset.theme = theme;
-  });
-
-  async function toggleTheme() {
-    const next: Theme = theme === "dark" ? "light" : "dark";
-    try {
-      await invoke("set_setting", { key: "theme", value: next });
-      theme = next;
-    } catch (e) {
-      error = String(e);
-    }
+    await load().catch(toastError);
   }
+
+  const open = (item: ipc.RecentItem) => run(openItem(item));
+  const pick = () => run(ipc.pickFile().then((item) => item && openItem(item)));
+
+  onMount(() => {
+    load().catch(toastError);
+    ipc.listWorkspaces().then(([library]) => (libraryDir = library.path), toastError);
+  });
 </script>
 
-<main class="container">
-  <h1>Nexus Office</h1>
-  {#if error}
-    <p role="alert">Database error: {error}</p>
-  {/if}
-  {#if theme}
-    <button onclick={toggleTheme}>
-      Switch to {theme === "dark" ? "light" : "dark"} theme
+<!-- Files can be moved or deleted while another program is in front. -->
+<svelte:window onfocus={() => load().catch(toastError)} />
+
+<div class="home">
+  <header>
+    <div>
+      <h1>{greeting()}</h1>
+      <p>Crea algo nuevo o sigue donde lo dejaste.</p>
+    </div>
+    <Button onclick={pick}><FolderOpen size={15} />Abrir archivo</Button>
+  </header>
+
+  <section class="tiles" aria-label="Crear">
+    {#each creations as tile (tile.kind)}
+      {const { icon: Icon, color } = $derived(kinds[tile.kind])}
+      <button style:--tile={color} onclick={() => (creating = tile)}>
+        <span class="icon"><Icon size={22} strokeWidth={1.75} /></span>
+        <span><strong>{tile.label}</strong><small>{tile.detail}</small></span>
+      </button>
+    {/each}
+    <button style:--tile="var(--app-calendar)" onclick={() => goto("/calendar?new")}>
+      <span class="icon"><CalendarPlus size={22} strokeWidth={1.75} /></span>
+      <span><strong>Evento</strong><small>Nexus Calendar</small></span>
     </button>
+  </section>
+
+  {#if agenda.events.length || agenda.tasks.length}<Agenda {...agenda} />{/if}
+
+  {#if recents}
+    <Recents
+      items={recents}
+      onopen={open}
+      onreveal={(item) => run(ipc.revealRecent(item.id))}
+      onremove={(item) => run(ipc.removeRecent(item.id))}
+    />
   {/if}
-</main>
+</div>
+
+{#if creating}
+  <CreateDialog creation={creating} hint="Se guarda en {libraryDir}" oncreated={() => load().catch(toastError)} onclose={() => (creating = null)} />
+{/if}
 
 <style>
-  :global(:root) {
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-    font-size: 16px;
-    line-height: 1.5;
+  .home {
+    display: grid;
+    gap: var(--space-8);
   }
-  :global(:root[data-theme="light"]) { color-scheme: light; color: #0f0f0f; background: #f6f6f6; }
-  :global(:root[data-theme="dark"])  { color-scheme: dark;  color: #f6f6f6; background: #1f1f1f; }
-  :global(body) { margin: 0; }
-  .container { padding: 10vh 2rem 0; display: flex; flex-direction: column; align-items: center; gap: 1rem; }
-  button {
-    font: inherit; padding: 0.6em 1.2em; border-radius: 8px; cursor: pointer;
-    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-    background: color-mix(in srgb, currentColor 6%, transparent); color: inherit;
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+  header p {
+    margin-top: var(--space-1);
+    color: var(--text-muted);
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: var(--space-3);
+  }
+  .tiles button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
+    text-align: left;
+    transition:
+      border-color var(--speed),
+      background var(--speed);
+  }
+  .tiles button:hover {
+    border-color: var(--tile);
+    background: color-mix(in srgb, var(--tile) 5%, var(--bg-raised));
+  }
+  .icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--tile) 13%, transparent);
+    color: var(--tile);
+  }
+  strong,
+  small {
+    display: block;
+  }
+  strong {
+    font-weight: 560;
+  }
+  small {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
   }
 </style>

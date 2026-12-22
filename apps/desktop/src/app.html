@@ -1,13 +1,17 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="utf-8" />
     <link rel="icon" href="%sveltekit.assets%/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Tauri + SvelteKit + Typescript App</title>
+    <title>Nexus Office</title>
+    <script>
+      // Set by the Rust shell before the page loads, so the first paint already has the saved theme.
+      document.documentElement.dataset.theme = window.__NEXUS_THEME__ ?? "system";
+    </script>
     %sveltekit.head%
   </head>
-  <body data-sveltekit-preload-data="hover">
+  <body>
     <div style="display: contents">%sveltekit.body%</div>
   </body>
 </html>

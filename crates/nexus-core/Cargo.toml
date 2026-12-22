@@ -1,0 +1,12 @@
+[package]
+name = "nexus-core"
+version = "0.1.0"
+edition = "2024"
+description = "Spreadsheet model and formula engine of Nexus Sheets"
+workspace = "../../apps/desktop/src-tauri"
+
+[dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+
+[dev-dependencies]
+serde_json = "1"
