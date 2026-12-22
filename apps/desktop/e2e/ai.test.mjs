@@ -115,6 +115,8 @@ async function create(name, title) {
   await app.click(".tiles button", name);
   await app.fill("dialog input", title);
   await app.press("Enter");
+  // The previews of the templates have frames too.
+  await app.gone("dialog");
 }
 
 test("circles by hand without an AI, and connects one", async () => {
