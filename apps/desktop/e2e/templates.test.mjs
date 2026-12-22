@@ -14,6 +14,7 @@ async function createAll(tile, check) {
   await app.see("dialog [role=radio]");
   const labels = await app.run(() => [...document.querySelectorAll("dialog [role=radio]")].map((b) => b.ariaLabel));
   await app.press("Escape");
+  await app.gone("dialog");
   for (const label of labels.slice(1)) {
     await app.click("aside a", "Inicio");
     await app.click(".tiles button", tile);

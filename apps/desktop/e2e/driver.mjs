@@ -119,7 +119,10 @@ export async function launch({ env = {} } = {}) {
       for (;;) {
         const value = await app.run(fn, ...args);
         if (value) return value;
-        if (Date.now() > end) throw new Error(`Timed out waiting for ${fn} ${JSON.stringify(args)}`);
+        if (Date.now() > end) {
+          const shown = await app.run(() => `${location.pathname}${location.search}, focus on ${document.activeElement?.outerHTML.slice(0, 120)}\n${document.body.innerText.slice(-900)}`);
+          throw new Error(`Timed out waiting for ${fn} ${JSON.stringify(args)}\nThe page was ${shown}`);
+        }
         await sleep(50);
       }
     },

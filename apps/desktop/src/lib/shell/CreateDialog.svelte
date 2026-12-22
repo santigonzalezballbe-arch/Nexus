@@ -38,7 +38,8 @@
 
   async function open(item: ipc.RecentItem) {
     onclose();
-    if (item.native) return openItem(item);
+    // This dialog is gone by now, so it cannot show an error.
+    if (item.native) return openItem(item).catch(toastError);
     toast(`«${item.name}» creado`, { label: "Abrir", run: () => openItem(item).catch(toastError) });
     oncreated?.();
   }

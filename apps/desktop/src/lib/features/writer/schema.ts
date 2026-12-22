@@ -8,7 +8,7 @@ import TextAlign from "@tiptap/extension-text-align";
 import { Color, FontFamily, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import { Placeholder } from "@tiptap/extensions";
 import StarterKit from "@tiptap/starter-kit";
-import { Callout, Indent, LineSpacing, Looks, PageBreak, Toc } from "./marks";
+import { Callout, Indent, LineSpacing, Looks, PageBreak, PoliteFocus, Toc } from "./marks";
 import { tableExtensions } from "./table";
 
 export const extensions = [
@@ -26,6 +26,7 @@ export const extensions = [
   Looks,
   Indent,
   PageBreak,
+  PoliteFocus,
   Callout,
   Toc,
   Highlight.configure({ multicolor: true }),

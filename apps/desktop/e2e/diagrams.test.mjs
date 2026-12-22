@@ -136,6 +136,7 @@ test("every template opens, and stays the same after editing it", async () => {
   assert.equal(labels.length, 16);
   await shot("gallery");
   await app.press("Escape");
+  await app.gone("dialog");
   for (const label of ["Diagrama de secuencia", "Mapa mental", "Diagrama de flujo"]) {
     await app.click("aside a", "Inicio");
     await app.click(".tiles button", "Diagrama");

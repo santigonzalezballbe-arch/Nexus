@@ -1,4 +1,4 @@
-import { Extension, Node, type Editor } from "@tiptap/core";
+import { commands, Extension, Node, type Editor } from "@tiptap/core";
 import type { Node as DocNode } from "@tiptap/pm/model";
 import { inkOn } from "$lib/colors";
 import { typefaces } from "$lib/typefaces";
@@ -264,5 +264,27 @@ export const PageBreak = Node.create({
   },
   addKeyboardShortcuts() {
     return { "Mod-Enter": () => this.editor.commands.insertPageBreak() };
+  },
+});
+
+/**
+ * The focus command of the library waits for the next frame. On a slow computer the user may already be
+ * writing in a field by then, such as the one to search, and the rest of the word would go to the document.
+ */
+export const PoliteFocus = Extension.create({
+  name: "politeFocus",
+  addCommands() {
+    return {
+      focus: (position, options) => (props) => {
+        const { view } = props;
+        const before = document.activeElement;
+        const focus = () => {
+          const now = document.activeElement;
+          const field = now !== before && !view.dom.contains(now) && now?.matches("input, textarea, select");
+          if (!field) view.focus();
+        };
+        return commands.focus(position, options)({ ...props, view: Object.create(view, { focus: { value: focus } }) });
+      },
+    };
   },
 });
